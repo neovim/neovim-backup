@@ -14,6 +14,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4363910406",
             "id": 4363910406,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABBBv9Bg",
             "performed_via_github_app": null,
             "pin": null,
@@ -60,6 +61,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4364022153",
             "id": 4364022153,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABBB2xiQ",
             "performed_via_github_app": null,
             "pin": null,
@@ -106,6 +108,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4364056125",
             "id": 4364056125,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABBB42PQ",
             "performed_via_github_app": null,
             "pin": null,
@@ -152,6 +155,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4364263566",
             "id": 4364263566,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABBCFgjg",
             "performed_via_github_app": null,
             "pin": null,
@@ -198,6 +202,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4379916990",
             "id": 4379916990,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABBRA6vg",
             "performed_via_github_app": null,
             "pin": null,
@@ -244,6 +249,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4381356592",
             "id": 4381356592,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABBSYyMA",
             "performed_via_github_app": null,
             "pin": null,
@@ -290,6 +296,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4387481581",
             "id": 4387481581,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABBYOn7Q",
             "performed_via_github_app": null,
             "pin": null,
@@ -331,11 +338,12 @@
         },
         {
             "author_association": "MEMBER",
-            "body": "> When I added `vim.system()`, the intent was a small wrapper around `vim.uv.spawn()` with convenient stdin/stdout/stderr handling.\n>\n> \n> ... This is why I do not think `vim.system()` should grow job-control policy defaults.\n\nRespectfully, that sounds like a cop-out. The editor exists to provide high-level interfaces that are useful and cohesive. We should not have introduced `vim.system()` if it wasn't intended to compose with \"jobs\", because,\n\n1. jobs are the unit of process work that Nvim exposes,\n2. they have numerous benefits\n3. *not* using them leads to endless bugs that were already solved (and continue to be solved) in the internal \"proc\" layer (e.g. [#40074](https://github.com/neovim/neovim/pull/40074) is yet another very nasty edge case that users shouldn't have to worry about and we shouldn't have to solve twice).\n\n## Proposal\n\n[Here's an outline](https://github.com/neovim/neovim/pull/40267#discussion_r3443289012) of a long-term vision:\n\n> All `vim.system` invocations will create jobs. Thus there is no need to add a `mode=job` type or special-case the impl like this.\n> \n> How that is achieved, I'm not sure. It will require deep thought.\n> \n> My instinct would probably be to : \n> \n> 1. start by enhancing `jobstart` however needed\n> 2. let `vim.system` fully delegate to `jobstart`\n> 3. in a later phase, if we don't like that because it's \"yucky\" (\"oh noes, we're using `jobstart` instead of `vim.uv`\"), then we can think about how to make it \"pure lua\" or whatever (perhaps by introducing `nvim_jobstart`)",
+            "body": "> When I added `vim.system()`, the intent was a small wrapper around `vim.uv.spawn()` with convenient stdin/stdout/stderr handling.\n>\n> \n> ... This is why I do not think `vim.system()` should grow job-control policy defaults.\n\nRespectfully, that sounds like a cop-out. The editor exists to provide high-level interfaces that are useful and cohesive. We should not have introduced `vim.system()` if it wasn't intended to compose with \"jobs\", because,\n\n1. jobs are the unit of process work that Nvim exposes,\n2. they have numerous benefits\n3. *not* using them leads to endless bugs that were already solved (and continue to be solved) in the internal \"proc\" layer (e.g. [#40074](https://github.com/neovim/neovim/pull/40074) is yet another very nasty edge case that users shouldn't have to worry about and we shouldn't have to solve twice).\n\n## Examples\n\n- (this issue) `kill()`/`close()` do not signal the entire procress group/tree (`setsid()` + `os_proc_tree_kill()`); descendants are orphaned.\n- Nvim cleans up jobs on exit (`proc_teardown()`) but not `vim.system()` (`vim.uv`) processes. [#42740](https://github.com/neovim/neovim/pull/42740)\n- Duplicate logic for stop escalation: [#42734](https://github.com/neovim/neovim/pull/42734)\n- Children outlive Nvim, even with `detach=false`: [#29475](https://github.com/neovim/neovim/pull/29475)\n- Parallel calls returned empty output: [#30846](https://github.com/neovim/neovim/pull/30846)\n- No visiblity (not listed by `nvim_list_chans()`, …)\n- No PTY, no RPC channel (`jobstart({rpc=true})`). [#24571](https://github.com/neovim/neovim/pull/24571)\n\n\n## Proposal\n\n[Here's an outline](https://github.com/neovim/neovim/pull/40267#discussion_r3443289012) of a long-term vision:\n\n> All `vim.system` invocations will create jobs. Thus there is no need to add a `mode=job` type or special-case the impl like this.\n> \n> How that is achieved, I'm not sure. It will require deep thought.\n> \n> My instinct would probably be to : \n> \n> 1. start by enhancing `jobstart` however needed\n> 2. let `vim.system` fully delegate to `jobstart`\n> 3. in a later phase, if we don't like that because it's \"yucky\" (\"oh noes, we're using `jobstart` instead of `vim.uv`\"), then we can think about how to make it \"pure lua\" or whatever (perhaps by introducing `nvim_jobstart`)",
             "created_at": "2026-06-19T15:13:33Z",
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4752750367",
             "id": 4752750367,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABG0k3Hw",
             "performed_via_github_app": null,
             "pin": {
@@ -363,7 +371,7 @@
                 }
             },
             "reactions": {
-                "+1": 4,
+                "+1": 5,
                 "-1": 0,
                 "confused": 0,
                 "eyes": 0,
@@ -371,10 +379,10 @@
                 "hooray": 0,
                 "laugh": 0,
                 "rocket": 0,
-                "total_count": 4,
+                "total_count": 5,
                 "url": "https://api.github.com/repos/neovim/neovim/issues/comments/4752750367/reactions"
             },
-            "updated_at": "2026-06-19T15:17:51Z",
+            "updated_at": "2026-11-07T14:58:39Z",
             "url": "https://api.github.com/repos/neovim/neovim/issues/comments/4752750367",
             "user": {
                 "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
@@ -405,6 +413,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4752836889",
             "id": 4752836889,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABG0qJGQ",
             "performed_via_github_app": null,
             "pin": null,
@@ -451,6 +460,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4752935145",
             "id": 4752935145,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABG0wI6Q",
             "performed_via_github_app": null,
             "pin": null,
@@ -497,6 +507,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4753182788",
             "id": 4753182788,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABG0_QRA",
             "performed_via_github_app": null,
             "pin": null,
@@ -543,6 +554,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4753206002",
             "id": 4753206002,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABG1Aq8g",
             "performed_via_github_app": null,
             "pin": null,
@@ -589,6 +601,7 @@
             "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4753493456",
             "id": 4753493456,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM8AAAABG1SN0A",
             "performed_via_github_app": null,
             "pin": null,
@@ -644,6 +657,8 @@
     "issue_field_values": [],
     "labels": [
         {
+            "archived_at": null,
+            "archived_by": null,
             "color": "c5def5",
             "default": false,
             "description": "OS processes, spawn",
@@ -653,6 +668,8 @@
             "url": "https://api.github.com/repos/neovim/neovim/labels/job-control"
         },
         {
+            "archived_at": null,
+            "archived_by": null,
             "color": "c5def5",
             "default": false,
             "description": "stdlib",
@@ -662,6 +679,8 @@
             "url": "https://api.github.com/repos/neovim/neovim/labels/lua"
         },
         {
+            "archived_at": null,
+            "archived_by": null,
             "color": "C5DEF5",
             "default": false,
             "description": "",
@@ -675,7 +694,7 @@
     "locked": false,
     "milestone": {
         "closed_at": null,
-        "closed_issues": 854,
+        "closed_issues": 910,
         "created_at": "2014-05-10T20:43:04Z",
         "creator": {
             "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
@@ -705,10 +724,10 @@
         "labels_url": "https://api.github.com/repos/neovim/neovim/milestones/6/labels",
         "node_id": "MDk6TWlsZXN0b25lNjU1MDM3",
         "number": 6,
-        "open_issues": 676,
+        "open_issues": 709,
         "state": "open",
         "title": "backlog",
-        "updated_at": "2026-06-23T01:13:21Z",
+        "updated_at": "2026-12-04T13:59:39Z",
         "url": "https://api.github.com/repos/neovim/neovim/milestones/6"
     },
     "node_id": "I_kwDOAPphoM8AAAABBFS-SQ",
@@ -716,11 +735,12 @@
     "performed_via_github_app": null,
     "pinned_comment": {
         "author_association": "MEMBER",
-        "body": "> When I added `vim.system()`, the intent was a small wrapper around `vim.uv.spawn()` with convenient stdin/stdout/stderr handling.\n>\n> \n> ... This is why I do not think `vim.system()` should grow job-control policy defaults.\n\nRespectfully, that sounds like a cop-out. The editor exists to provide high-level interfaces that are useful and cohesive. We should not have introduced `vim.system()` if it wasn't intended to compose with \"jobs\", because,\n\n1. jobs are the unit of process work that Nvim exposes,\n2. they have numerous benefits\n3. *not* using them leads to endless bugs that were already solved (and continue to be solved) in the internal \"proc\" layer (e.g. [#40074](https://github.com/neovim/neovim/pull/40074) is yet another very nasty edge case that users shouldn't have to worry about and we shouldn't have to solve twice).\n\n## Proposal\n\n[Here's an outline](https://github.com/neovim/neovim/pull/40267#discussion_r3443289012) of a long-term vision:\n\n> All `vim.system` invocations will create jobs. Thus there is no need to add a `mode=job` type or special-case the impl like this.\n> \n> How that is achieved, I'm not sure. It will require deep thought.\n> \n> My instinct would probably be to : \n> \n> 1. start by enhancing `jobstart` however needed\n> 2. let `vim.system` fully delegate to `jobstart`\n> 3. in a later phase, if we don't like that because it's \"yucky\" (\"oh noes, we're using `jobstart` instead of `vim.uv`\"), then we can think about how to make it \"pure lua\" or whatever (perhaps by introducing `nvim_jobstart`)",
+        "body": "> When I added `vim.system()`, the intent was a small wrapper around `vim.uv.spawn()` with convenient stdin/stdout/stderr handling.\n>\n> \n> ... This is why I do not think `vim.system()` should grow job-control policy defaults.\n\nRespectfully, that sounds like a cop-out. The editor exists to provide high-level interfaces that are useful and cohesive. We should not have introduced `vim.system()` if it wasn't intended to compose with \"jobs\", because,\n\n1. jobs are the unit of process work that Nvim exposes,\n2. they have numerous benefits\n3. *not* using them leads to endless bugs that were already solved (and continue to be solved) in the internal \"proc\" layer (e.g. [#40074](https://github.com/neovim/neovim/pull/40074) is yet another very nasty edge case that users shouldn't have to worry about and we shouldn't have to solve twice).\n\n## Examples\n\n- (this issue) `kill()`/`close()` do not signal the entire procress group/tree (`setsid()` + `os_proc_tree_kill()`); descendants are orphaned.\n- Nvim cleans up jobs on exit (`proc_teardown()`) but not `vim.system()` (`vim.uv`) processes. [#42740](https://github.com/neovim/neovim/pull/42740)\n- Duplicate logic for stop escalation: [#42734](https://github.com/neovim/neovim/pull/42734)\n- Children outlive Nvim, even with `detach=false`: [#29475](https://github.com/neovim/neovim/pull/29475)\n- Parallel calls returned empty output: [#30846](https://github.com/neovim/neovim/pull/30846)\n- No visiblity (not listed by `nvim_list_chans()`, …)\n- No PTY, no RPC channel (`jobstart({rpc=true})`). [#24571](https://github.com/neovim/neovim/pull/24571)\n\n\n## Proposal\n\n[Here's an outline](https://github.com/neovim/neovim/pull/40267#discussion_r3443289012) of a long-term vision:\n\n> All `vim.system` invocations will create jobs. Thus there is no need to add a `mode=job` type or special-case the impl like this.\n> \n> How that is achieved, I'm not sure. It will require deep thought.\n> \n> My instinct would probably be to : \n> \n> 1. start by enhancing `jobstart` however needed\n> 2. let `vim.system` fully delegate to `jobstart`\n> 3. in a later phase, if we don't like that because it's \"yucky\" (\"oh noes, we're using `jobstart` instead of `vim.uv`\"), then we can think about how to make it \"pure lua\" or whatever (perhaps by introducing `nvim_jobstart`)",
         "created_at": "2026-06-19T15:13:33Z",
         "html_url": "https://github.com/neovim/neovim/issues/39552#issuecomment-4752750367",
         "id": 4752750367,
         "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39552",
+        "minimized": null,
         "node_id": "IC_kwDOAPphoM8AAAABG0k3Hw",
         "performed_via_github_app": null,
         "pin": {
@@ -748,7 +768,7 @@
             }
         },
         "reactions": {
-            "+1": 4,
+            "+1": 5,
             "-1": 0,
             "confused": 0,
             "eyes": 0,
@@ -756,10 +776,10 @@
             "hooray": 0,
             "laugh": 0,
             "rocket": 0,
-            "total_count": 4,
+            "total_count": 5,
             "url": "https://api.github.com/repos/neovim/neovim/issues/comments/4752750367/reactions"
         },
-        "updated_at": "2026-06-19T15:17:51Z",
+        "updated_at": "2026-11-07T14:58:39Z",
         "url": "https://api.github.com/repos/neovim/neovim/issues/comments/4752750367",
         "user": {
             "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
@@ -798,6 +818,7 @@
     "repository_url": "https://api.github.com/repos/neovim/neovim",
     "state": "open",
     "state_reason": null,
+    "status": null,
     "sub_issues_summary": {
         "completed": 0,
         "percent_completed": 0,
@@ -815,7 +836,7 @@
         "node_id": "IT_kwDOAGK_Pc4ACRyr",
         "updated_at": "2024-07-26T10:12:30Z"
     },
-    "updated_at": "2026-06-19T17:09:33Z",
+    "updated_at": "2026-11-07T14:58:39Z",
     "url": "https://api.github.com/repos/neovim/neovim/issues/39552",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/280756349?v=4",

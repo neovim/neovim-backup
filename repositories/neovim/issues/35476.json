@@ -34,18 +34,20 @@
             "html_url": "https://github.com/neovim/neovim/issues/35476#issuecomment-3220247511",
             "id": 3220247511,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/35476",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM6_8RPX",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 0,
-                "-1": 3,
+                "-1": 4,
                 "confused": 0,
                 "eyes": 0,
                 "heart": 0,
                 "hooray": 0,
                 "laugh": 0,
                 "rocket": 0,
-                "total_count": 3,
+                "total_count": 4,
                 "url": "https://api.github.com/repos/neovim/neovim/issues/comments/3220247511/reactions"
             },
             "updated_at": "2025-08-25T13:21:21Z",
@@ -79,8 +81,10 @@
             "html_url": "https://github.com/neovim/neovim/issues/35476#issuecomment-3220368393",
             "id": 3220368393,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/35476",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM6_8uwJ",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 0,
                 "-1": 0,
@@ -124,8 +128,10 @@
             "html_url": "https://github.com/neovim/neovim/issues/35476#issuecomment-3245265729",
             "id": 3245265729,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/35476",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM7BbtNB",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 2,
                 "-1": 0,
@@ -169,8 +175,10 @@
             "html_url": "https://github.com/neovim/neovim/issues/35476#issuecomment-3500198985",
             "id": 3500198985,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/35476",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM7QoMxJ",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 0,
                 "-1": 0,
@@ -214,10 +222,12 @@
             "html_url": "https://github.com/neovim/neovim/issues/35476#issuecomment-3693418042",
             "id": 3693418042,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/35476",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM7cJRY6",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
-                "+1": 1,
+                "+1": 2,
                 "-1": 0,
                 "confused": 0,
                 "eyes": 0,
@@ -225,7 +235,7 @@
                 "hooray": 0,
                 "laugh": 0,
                 "rocket": 0,
-                "total_count": 1,
+                "total_count": 2,
                 "url": "https://api.github.com/repos/neovim/neovim/issues/comments/3693418042/reactions"
             },
             "updated_at": "2025-12-26T22:10:44Z",
@@ -251,9 +261,56 @@
                 "url": "https://api.github.com/users/sassanh",
                 "user_view_type": "public"
             }
+        },
+        {
+            "author_association": "CONTRIBUTOR",
+            "body": "(tl;dr much simpler implementation at the end of the comment)\n\nThe following\n\n> ```lua\n> \t\t\tlocal row = 1\n> \t\t\twhile row <= #lines and row <= #current_lines and lines[row] == current_lines[row] do\n> \t\t\t\trow = row + 1\n> \t\t\tend\n> \n> \t\t\tlocal col = 1\n> \t\t\twhile\n> \t\t\t\trow <= #lines\n> \t\t\t\tand col <= #lines[row]\n> \t\t\t\tand row <= #current_lines\n> \t\t\t\tand col <= #current_lines[row]\n> \t\t\t\tand lines[row][col] == current_lines[row][col]\n> \t\t\tdo\n> \t\t\t\tcol = col + 1\n> \t\t\tend\n> ```\n\nis just a very complicated way of computing the row/col length of whichever is shorter, because `lines[row][col] == current_lines[row][col]` is always `true` - indexing a string in Lua returns nil.\n\nThat being said, I actually believe that it's completely fine to just assume that `current_lines` is a prefix of `insert_text` - it always is with GitHub's copilot-language-server in my experience, and also: the user probably expects to complete the next word after the cursor, not have their previously typed text deleted.\n\nSo, the following much simpler implementation does just that and works equally well:\n\n```lua\nlocal function on_accept_word(item)\n\tif type(item.insert_text) == \"string\" and item.range then\n\t\tlocal current_lines = vim.api.nvim_buf_get_text(\n\t\t\titem.range.buf,\n\t\t\titem.range.start_row, item.range.start_col,\n\t\t\titem.range.end_row, item.range.end_col, {})\n\t\tlocal current_text = table.concat(current_lines, '\\n')\n\t\tlocal prefix = item.insert_text:sub(1, #current_text) -- same as current_text (usually? always?)\n\t\tlocal new_text = item.insert_text:sub(#current_text + 1)\n\t\tlocal word = string.match(new_text, \"%s*[^%s]%w*\")\n\t\tif word then\n\t\t\titem.insert_text = prefix .. word\n\t\tend\n\tend\n\n\treturn item\nend\n```\n\nSimple enough to possibly include as an example for `on_accept` in the documentation, perhaps?\n\n(BTW, I prefer `\"%s*[^%s]+%s?\"` as the word regex.)",
+            "created_at": "2026-11-28T22:06:58Z",
+            "html_url": "https://github.com/neovim/neovim/issues/35476#issuecomment-7246506709",
+            "id": 7246506709,
+            "issue_url": "https://api.github.com/repos/neovim/neovim/issues/35476",
+            "minimized": null,
+            "node_id": "IC_kwDOAPphoM8AAAABr-zq1Q",
+            "performed_via_github_app": null,
+            "pin": null,
+            "reactions": {
+                "+1": 2,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 0,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 2,
+                "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7246506709/reactions"
+            },
+            "updated_at": "2026-11-28T22:11:57Z",
+            "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7246506709",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/300342?v=4",
+                "events_url": "https://api.github.com/users/liskin/events{/privacy}",
+                "followers_url": "https://api.github.com/users/liskin/followers",
+                "following_url": "https://api.github.com/users/liskin/following{/other_user}",
+                "gists_url": "https://api.github.com/users/liskin/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/liskin",
+                "id": 300342,
+                "login": "liskin",
+                "node_id": "MDQ6VXNlcjMwMDM0Mg==",
+                "organizations_url": "https://api.github.com/users/liskin/orgs",
+                "received_events_url": "https://api.github.com/users/liskin/received_events",
+                "repos_url": "https://api.github.com/users/liskin/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/liskin/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/liskin/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/liskin",
+                "user_view_type": "public"
+            }
         }
     ],
-    "comments": 5,
+    "comments": 6,
     "comments_url": "https://api.github.com/repos/neovim/neovim/issues/35476/comments",
     "created_at": "2025-08-25T13:17:52Z",
     "events_url": "https://api.github.com/repos/neovim/neovim/issues/35476/events",
@@ -265,8 +322,11 @@
         "total_blocked_by": 0,
         "total_blocking": 0
     },
+    "issue_field_values": [],
     "labels": [
         {
+            "archived_at": null,
+            "archived_by": null,
             "color": "c5def5",
             "default": false,
             "description": null,
@@ -282,6 +342,7 @@
     "node_id": "I_kwDOAPphoM7HyMsn",
     "number": 35476,
     "performed_via_github_app": null,
+    "pinned_comment": null,
     "reactions": {
         "+1": 2,
         "-1": 0,
@@ -297,6 +358,7 @@
     "repository_url": "https://api.github.com/repos/neovim/neovim",
     "state": "closed",
     "state_reason": "not_planned",
+    "status": null,
     "sub_issues_summary": {
         "completed": 0,
         "percent_completed": 0,
@@ -314,7 +376,7 @@
         "node_id": "IT_kwDOAGK_Pc4ACRyv",
         "updated_at": "2024-07-26T10:12:30Z"
     },
-    "updated_at": "2025-12-26T22:10:44Z",
+    "updated_at": "2026-11-28T22:11:57Z",
     "url": "https://api.github.com/repos/neovim/neovim/issues/35476",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/5817809?v=4",

@@ -22,13 +22,13 @@
             "href": "https://api.github.com/repos/neovim/neovim/pulls/42647"
         },
         "statuses": {
-            "href": "https://api.github.com/repos/neovim/neovim/statuses/8155e1522595c10cea280d5d422f41a79d0e2fca"
+            "href": "https://api.github.com/repos/neovim/neovim/statuses/b05d62a132f8dc5bc35606a38e2580fa4b098e25"
         }
     },
     "active_lock_reason": null,
     "assignee": null,
     "assignees": [],
-    "author_association": "FIRST_TIME_CONTRIBUTOR",
+    "author_association": "NONE",
     "auto_merge": null,
     "base": {
         "label": "neovim:master",
@@ -55,8 +55,8 @@
             "downloads_url": "https://api.github.com/repos/neovim/neovim/downloads",
             "events_url": "https://api.github.com/repos/neovim/neovim/events",
             "fork": false,
-            "forks": 7394,
-            "forks_count": 7394,
+            "forks": 7353,
+            "forks_count": 7353,
             "forks_url": "https://api.github.com/repos/neovim/neovim/forks",
             "full_name": "neovim/neovim",
             "git_commits_url": "https://api.github.com/repos/neovim/neovim/git/commits{/sha}",
@@ -95,8 +95,8 @@
             "name": "neovim",
             "node_id": "MDEwOlJlcG9zaXRvcnkxNjQwODk5Mg==",
             "notifications_url": "https://api.github.com/repos/neovim/neovim/notifications{?since,all,participating}",
-            "open_issues": 1987,
-            "open_issues_count": 1987,
+            "open_issues": 1984,
+            "open_issues_count": 1984,
             "owner": {
                 "avatar_url": "https://avatars.githubusercontent.com/u/6471485?v=4",
                 "events_url": "https://api.github.com/users/neovim/events{/privacy}",
@@ -121,11 +121,11 @@
             "private": false,
             "pull_request_creation_policy": "all",
             "pulls_url": "https://api.github.com/repos/neovim/neovim/pulls{/number}",
-            "pushed_at": "2026-11-03T05:17:35Z",
+            "pushed_at": "2026-12-05T05:18:35Z",
             "releases_url": "https://api.github.com/repos/neovim/neovim/releases{/id}",
-            "size": 405601,
+            "size": 409410,
             "ssh_url": "git@github.com:neovim/neovim.git",
-            "stargazers_count": 103327,
+            "stargazers_count": 104272,
             "stargazers_url": "https://api.github.com/repos/neovim/neovim/stargazers",
             "statuses_url": "https://api.github.com/repos/neovim/neovim/statuses/{sha}",
             "subscribers_url": "https://api.github.com/repos/neovim/neovim/subscribers",
@@ -143,14 +143,14 @@
                 "vim"
             ],
             "trees_url": "https://api.github.com/repos/neovim/neovim/git/trees{/sha}",
-            "updated_at": "2026-11-03T07:18:51Z",
+            "updated_at": "2026-12-05T11:47:44Z",
             "url": "https://api.github.com/repos/neovim/neovim",
             "visibility": "public",
-            "watchers": 103327,
-            "watchers_count": 103327,
+            "watchers": 104272,
+            "watchers_count": 104272,
             "web_commit_signoff_required": false
         },
-        "sha": "54eac81f8f069a5f4609d3364f5425aaa21b9346",
+        "sha": "6332ba64fe56f922c5cd2d93e4cfa23673966b6d",
         "user": {
             "avatar_url": "https://avatars.githubusercontent.com/u/6471485?v=4",
             "events_url": "https://api.github.com/users/neovim/events{/privacy}",
@@ -174,7 +174,7 @@
         }
     },
     "body": "Clicking the border cell of a floating window that has a `winbar` or `'statuscolumn'` can abort\nNvim in Insert mode:\n\n    nvim: mouse.c:716: do_mouse: Assertion\n      `false && \"winbar, statusline and statuscolumn only support %@ for clicks\"` failed.\n\nLast repro I found (--clean, no plugins): float with left-only border, `winbar` and `'statuscolumn'`\nset, click the winbar row's left-border cell. In that click the translation into the float's grid\nclamps the column only on the high side, so `click_col` comes out as -1. Inside\n`do_mouse()`'s winbar/statusline/statuscolumn arm, winbar clicks are not bounds-checked at all,\nand statusline/statuscolumn clicks only check the upper bound, so we read `click_defs[-1].type`\nout of bounds. That read is the whole story: if the bytes before the array happen to be zero\n(fresh `--clean` processes) it silently does nothing, but real sessions had garbage there and a\nnon-zero `type` falls into `default:` and trips the assert. `MALLOC_PERTURB_=170` just makes that\ngarbage deterministic on glibc — it doesn't change the code path, the out-of-bounds read happens\nwith or without it. Under ASAN it fires every time, no heap luck involved:\n\n    ERROR: AddressSanitizer: heap-buffer-overflow ... READ of size 4\n        #0 do_mouse src/nvim/mouse.c:730\n        #1 ins_mouse ...\n\nFix: ignore the click when `click_col < 0`, and add the missing upper bound for winbar clicks,\nmirroring how statusline clicks are already bounded. Clicks inside real `%@` regions are\nunchanged and statusline/statuscolumn behavior (including #33091) is untouched.\n\nTest added to `test/functional/ui/mouse_spec.lua`, runs under both `with ext_multigrid` and\n`without ext_multigrid`. One geometry detail so the test doesn't look magic: the float uses\n`height = 2` because with `height = 1` Nvim drops the winbar and the same click becomes a\nharmless statuscolumn click instead.\n\n    TEST_FILE=test/functional/ui/mouse_spec.lua TEST_FILTER='mouse click on floating window border' make functionaltest\n\nOn an ASAN build (`-DENABLE_ASAN_UBSAN=ON`) the test fails on master with the\nheap-buffer-overflow above and passes with this change.\n\nFixes #34110\n",
-    "closed_at": null,
+    "closed_at": "2026-11-17T23:02:21Z",
     "comment_data": [
         {
             "_links": {
@@ -191,6 +191,7 @@
             "author_association": "MEMBER",
             "body": "This test also passes on master. It does not reproduce the crash.",
             "commit_id": "547e585e80a1d3aeac86cbc154111508df99b6cd",
+            "copilot_code_review_severity": null,
             "copilot_code_review_sources": [],
             "created_at": "2026-11-02T07:38:09Z",
             "diff_hunk": "@@ -1973,6 +1973,36 @@ describe('ui/mouse/input', function()\n       command('redraw')\n     end)\n \n+    it(\"mouse click on floating window border doesn't crash\", function()",
@@ -262,6 +263,7 @@
             "author_association": "MEMBER",
             "body": "also should be less verbose, clicking on a floatwin border should be a 1-line change in an existing test, we surely have tests for mouse + floatwins already.",
             "commit_id": "547e585e80a1d3aeac86cbc154111508df99b6cd",
+            "copilot_code_review_severity": null,
             "copilot_code_review_sources": [],
             "created_at": "2026-11-02T10:11:04Z",
             "diff_hunk": "@@ -1973,6 +1973,36 @@ describe('ui/mouse/input', function()\n       command('redraw')\n     end)\n \n+    it(\"mouse click on floating window border doesn't crash\", function()",
@@ -334,6 +336,7 @@
             "author_association": "NONE",
             "body": "glepnir: right that it doesn't fail on a default build — on master the read lands on a chunk boundary that is zeroed in a fresh test child, so nothing observable happens there. what it does reproduce deterministically is the out-of-bounds read itself under an asan build (-DENABLE_ASAN_UBSAN=ON): on master the test fails with `AddressSanitizer: heap-buffer-overflow ... READ of size 4 ... mouse.c:730:37 in do_mouse` (the `click_defs[-1].type` read), and passes with the guard. the abort in the field only fires when that memory is garbage, which is the heap-state dependence (also why the crash reports are inconsistent, see MALLOC_PERTURB_ note in the PR body). trimmed the test accordingly.",
             "commit_id": "547e585e80a1d3aeac86cbc154111508df99b6cd",
+            "copilot_code_review_severity": null,
             "copilot_code_review_sources": [],
             "created_at": "2026-11-02T15:06:52Z",
             "diff_hunk": "@@ -1973,6 +1973,36 @@ describe('ui/mouse/input', function()\n       command('redraw')\n     end)\n \n+    it(\"mouse click on floating window border doesn't crash\", function()",
@@ -406,6 +409,7 @@
             "author_association": "NONE",
             "body": "justinmk: done — dropped it to one compact case (no 'statuscolumn' setup, single winbar-row border click), still in mouse_spec since it needs the winbar + border float geometry rather than the minimal floats the focus tests use. note the float is height = 2 on purpose: with height = 1 the winbar is dropped and the same border click becomes a harmless statuscolumn click.",
             "commit_id": "547e585e80a1d3aeac86cbc154111508df99b6cd",
+            "copilot_code_review_severity": null,
             "copilot_code_review_sources": [],
             "created_at": "2026-11-02T15:07:03Z",
             "diff_hunk": "@@ -1973,6 +1973,36 @@ describe('ui/mouse/input', function()\n       command('redraw')\n     end)\n \n+    it(\"mouse click on floating window border doesn't crash\", function()",
@@ -478,6 +482,7 @@
             "author_association": "MEMBER",
             "body": "I tested your first commit on master with -DENABLE_ASAN_UBSAN=ON. It does not crash. It passes. Did you actually run the output the AI gave you locally.   The latest commit does reproduce the crash now. But it's preferable to extend the existing test case at there instead of creating a new one https://github.com/neovim/neovim/blob/6332ba64fe56f922c5cd2d93e4cfa23673966b6d/test/functional/ui/mouse_spec.lua#L1962\r\n",
             "commit_id": "547e585e80a1d3aeac86cbc154111508df99b6cd",
+            "copilot_code_review_severity": null,
             "copilot_code_review_sources": [],
             "created_at": "2026-11-03T05:56:42Z",
             "diff_hunk": "@@ -1973,6 +1973,36 @@ describe('ui/mouse/input', function()\n       command('redraw')\n     end)\n \n+    it(\"mouse click on floating window border doesn't crash\", function()",
@@ -532,6 +537,79 @@
                 "subscriptions_url": "https://api.github.com/users/glepnir/subscriptions",
                 "type": "User",
                 "url": "https://api.github.com/users/glepnir",
+                "user_view_type": "public"
+            }
+        },
+        {
+            "_links": {
+                "html": {
+                    "href": "https://github.com/neovim/neovim/pull/42647#discussion_r4452181785"
+                },
+                "pull_request": {
+                    "href": "https://api.github.com/repos/neovim/neovim/pulls/42647"
+                },
+                "self": {
+                    "href": "https://api.github.com/repos/neovim/neovim/pulls/comments/4452181785"
+                }
+            },
+            "author_association": "NONE",
+            "body": "glepnir: yes, I ran it locally — sorry for the confusion around the first version. agree extending the existing case is cleaner, done: \"mouse click on window separator in statusline doesn't crash\" now also creates the bordered float with a winbar and clicks the border cell next to its winbar row. re-verified on an asan build: that test fails on master with the heap-buffer-overflow at mouse.c:730 in do_mouse, and passes with the guard.",
+            "commit_id": "547e585e80a1d3aeac86cbc154111508df99b6cd",
+            "copilot_code_review_severity": null,
+            "copilot_code_review_sources": [],
+            "created_at": "2026-11-03T08:03:26Z",
+            "diff_hunk": "@@ -1973,6 +1973,36 @@ describe('ui/mouse/input', function()\n       command('redraw')\n     end)\n \n+    it(\"mouse click on floating window border doesn't crash\", function()",
+            "html_url": "https://github.com/neovim/neovim/pull/42647#discussion_r4452181785",
+            "id": 4452181785,
+            "in_reply_to_id": 4439880741,
+            "is_copilot_code_review": false,
+            "line": null,
+            "node_id": "PRRC_kwDOAPphoM8AAAABCV7nGQ",
+            "original_commit_id": "547e585e80a1d3aeac86cbc154111508df99b6cd",
+            "original_line": 1976,
+            "original_position": 4,
+            "original_start_line": null,
+            "path": "test/functional/ui/mouse_spec.lua",
+            "position": 1,
+            "pull_request_review_id": 5748838814,
+            "pull_request_url": "https://api.github.com/repos/neovim/neovim/pulls/42647",
+            "reactions": {
+                "+1": 0,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 0,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 0,
+                "url": "https://api.github.com/repos/neovim/neovim/pulls/comments/4452181785/reactions"
+            },
+            "side": "RIGHT",
+            "start_line": null,
+            "start_side": null,
+            "subject_type": "line",
+            "updated_at": "2026-11-03T08:03:26Z",
+            "url": "https://api.github.com/repos/neovim/neovim/pulls/comments/4452181785",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/317050750?v=4",
+                "events_url": "https://api.github.com/users/mounkastel/events{/privacy}",
+                "followers_url": "https://api.github.com/users/mounkastel/followers",
+                "following_url": "https://api.github.com/users/mounkastel/following{/other_user}",
+                "gists_url": "https://api.github.com/users/mounkastel/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/mounkastel",
+                "id": 317050750,
+                "login": "mounkastel",
+                "node_id": "U_kgDOEuXPfg",
+                "organizations_url": "https://api.github.com/users/mounkastel/orgs",
+                "received_events_url": "https://api.github.com/users/mounkastel/received_events",
+                "repos_url": "https://api.github.com/users/mounkastel/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/mounkastel/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/mounkastel/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/mounkastel",
                 "user_view_type": "public"
             }
         }
@@ -726,9 +804,9 @@
             "private": false,
             "pull_request_creation_policy": "all",
             "pulls_url": "https://api.github.com/repos/mounkastel/neovim/pulls{/number}",
-            "pushed_at": "2026-11-02T15:52:02Z",
+            "pushed_at": "2026-11-03T07:59:52Z",
             "releases_url": "https://api.github.com/repos/mounkastel/neovim/releases{/id}",
-            "size": 405539,
+            "size": 405522,
             "ssh_url": "git@github.com:mounkastel/neovim.git",
             "stargazers_count": 0,
             "stargazers_url": "https://api.github.com/repos/mounkastel/neovim/stargazers",
@@ -747,7 +825,7 @@
             "watchers_count": 0,
             "web_commit_signoff_required": false
         },
-        "sha": "8155e1522595c10cea280d5d422f41a79d0e2fca",
+        "sha": "b05d62a132f8dc5bc35606a38e2580fa4b098e25",
         "user": {
             "avatar_url": "https://avatars.githubusercontent.com/u/317050750?v=4",
             "events_url": "https://api.github.com/users/mounkastel/events{/privacy}",
@@ -787,7 +865,7 @@
         }
     ],
     "locked": false,
-    "merge_commit_sha": "b6bd0766b978ad69045fad788005cae818a36793",
+    "merge_commit_sha": "7c567ac44f1b57639e89d0e8003960ed8ceb93f9",
     "merged_at": null,
     "milestone": null,
     "node_id": "PR_kwDOAPphoM8AAAABMOgvbg",
@@ -797,10 +875,10 @@
     "requested_teams": [],
     "review_comment_url": "https://api.github.com/repos/neovim/neovim/pulls/comments{/number}",
     "review_comments_url": "https://api.github.com/repos/neovim/neovim/pulls/42647/comments",
-    "state": "open",
-    "statuses_url": "https://api.github.com/repos/neovim/neovim/statuses/8155e1522595c10cea280d5d422f41a79d0e2fca",
+    "state": "closed",
+    "statuses_url": "https://api.github.com/repos/neovim/neovim/statuses/b05d62a132f8dc5bc35606a38e2580fa4b098e25",
     "title": "fix(mouse): don't read out of bounds on floating window border clicks",
-    "updated_at": "2026-11-03T05:56:42Z",
+    "updated_at": "2026-11-17T23:02:21Z",
     "url": "https://api.github.com/repos/neovim/neovim/pulls/42647",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/317050750?v=4",

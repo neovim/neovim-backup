@@ -5,37 +5,19 @@
     "author_association": "CONTRIBUTOR",
     "body": "<!-- Before reporting: search existing issues and check the FAQ. -->\r\n\r\n- `nvim --version`:   \r\nv0.5.0-dev+1357-g192f89ea1\r\n                               Build type: RelWithDebInfo\r\n                                                         LuaJIT 2.1.0-beta3\r\n\r\n- Operating system/version:\r\narchlinux x64\r\n- Terminal name/version:\r\nxterm(also happened when using nvim-qt)\r\n\r\n[ ] `vim -u DEFAULTS` (version: ) behaves differently (not tried)\r\n\r\n### Steps to reproduce using `nvim -u NORC`\r\nonly happen if using with nvim-treesitter, while using nvim -u NORC, nvim highlight head parts of json and not hang.\r\n\r\n### Actual behaviour\r\n\r\nwhile using with tree-sitter, nvim incredible slow when opening very big json file(in one line),  profile shows nvim_buf_set_extmark consume most of CPU time. after a while, even after file is highlighted, cursor move still very slow, especially when cursor hit object start '{'\r\n\r\n### Expected behaviour\r\n\r\ntree-sitter highlight should be responsive.\r\n\r\nminimal config:\r\n```\r\nset nocompatible\r\nfiletype off\r\n\r\n\r\ncall plug#begin('~/.vim/bundle')\r\n\r\n\"vim-scripts\r\n\r\nPlug 'nvim-treesitter/nvim-treesitter', {'do': ':TSUpdate'}\r\ncall plug#end()\r\n\r\n\r\nlua << EOF\r\n\r\n\r\nrequire'nvim-treesitter.configs'.setup {\r\n    ensure_installed = \"maintained\",\r\n    highlight = {\r\n        enable = true\r\n    },\r\n    indent = {\r\n        enable = true\r\n    }\r\n}\r\n\r\nEOF\r\n\r\n```\r\n\r\n\r\nwhile nvim hanging, I've run profiler attached, profile result shows that nvim_buf_set_extmark consume 96% cpu time.\r\nsource code shows that src/nvim/api/buffer.c 1497 and 1687 each consume about 50% cpu time.\r\n```\r\n  1492   size_t len = 0;\r\n  1493   if (line < 0 || line > buf->b_ml.ml_line_count) {\r\n  1494     api_set_error(err, kErrorTypeValidation, \"line value outside range\");\r\n  1495     return 0;\r\n  1496   } else if (line < buf->b_ml.ml_line_count) {\r\n  1497     len = STRLEN(ml_get_buf(buf, (linenr_T)line+1, false));             <------------------------ hotspot1\r\n  1498   }\r\n\r\n\r\n\r\n  1685  if (col2 >= 0) {\r\n  1686     if (line2 >= 0 && line2 < buf->b_ml.ml_line_count) {\r\n  1687       len = STRLEN(ml_get_buf(buf, (linenr_T)line2 + 1, false));          <--------------------------hotspot2\r\n  1688     } else if (line2 == buf->b_ml.ml_line_count) {\r\n  1689       // We are trying to add an extmark past final newline\r\n  1690       len = 0;\r\n  1691     } else {\r\n  1692       // reuse len from before\r\n  1693       line2 = (int)line;\r\n  1694     }\r\n\r\n\r\n```",
     "closed_at": null,
-    "closed_by": {
-        "avatar_url": "https://avatars.githubusercontent.com/u/1363104?v=4",
-        "events_url": "https://api.github.com/users/bfredl/events{/privacy}",
-        "followers_url": "https://api.github.com/users/bfredl/followers",
-        "following_url": "https://api.github.com/users/bfredl/following{/other_user}",
-        "gists_url": "https://api.github.com/users/bfredl/gists{/gist_id}",
-        "gravatar_id": "",
-        "html_url": "https://github.com/bfredl",
-        "id": 1363104,
-        "login": "bfredl",
-        "node_id": "MDQ6VXNlcjEzNjMxMDQ=",
-        "organizations_url": "https://api.github.com/users/bfredl/orgs",
-        "received_events_url": "https://api.github.com/users/bfredl/received_events",
-        "repos_url": "https://api.github.com/users/bfredl/repos",
-        "site_admin": false,
-        "starred_url": "https://api.github.com/users/bfredl/starred{/owner}{/repo}",
-        "subscriptions_url": "https://api.github.com/users/bfredl/subscriptions",
-        "type": "User",
-        "url": "https://api.github.com/users/bfredl",
-        "user_view_type": "public"
-    },
+    "closed_by": null,
     "comment_data": [
         {
-            "author_association": "MEMBER",
+            "author_association": "CONTRIBUTOR",
             "body": "Nice work in profiling this.\nI'll try to look into it when I have time. ",
             "created_at": "2021-06-10T10:44:53Z",
             "html_url": "https://github.com/neovim/neovim/issues/14756#issuecomment-858516520",
             "id": 858516520,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/14756",
+            "minimized": null,
             "node_id": "MDEyOklzc3VlQ29tbWVudDg1ODUxNjUyMA==",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 0,
                 "-1": 0,
@@ -79,8 +61,10 @@
             "html_url": "https://github.com/neovim/neovim/issues/14756#issuecomment-858541311",
             "id": 858541311,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/14756",
+            "minimized": null,
             "node_id": "MDEyOklzc3VlQ29tbWVudDg1ODU0MTMxMQ==",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 2,
                 "-1": 0,
@@ -118,14 +102,16 @@
             }
         },
         {
-            "author_association": "MEMBER",
+            "author_association": "CONTRIBUTOR",
             "body": "Working on it then. I think this can be marked as a bugfix for 0.5",
             "created_at": "2021-06-11T15:19:55Z",
             "html_url": "https://github.com/neovim/neovim/issues/14756#issuecomment-859655631",
             "id": 859655631,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/14756",
+            "minimized": null,
             "node_id": "MDEyOklzc3VlQ29tbWVudDg1OTY1NTYzMQ==",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 0,
                 "-1": 0,
@@ -163,14 +149,16 @@
             }
         },
         {
-            "author_association": "MEMBER",
+            "author_association": "CONTRIBUTOR",
             "body": "Reopenning after https://github.com/nvim-treesitter/nvim-treesitter/issues/1708, I think I found a fix for that, by using the new api function added in #15248 and some optimizations in `TSHighlighter:on_line`",
             "created_at": "2021-08-17T08:49:36Z",
             "html_url": "https://github.com/neovim/neovim/issues/14756#issuecomment-900113928",
             "id": 900113928,
             "issue_url": "https://api.github.com/repos/neovim/neovim/issues/14756",
+            "minimized": null,
             "node_id": "IC_kwDOAPphoM41pqYI",
             "performed_via_github_app": null,
+            "pin": null,
             "reactions": {
                 "+1": 0,
                 "-1": 0,
@@ -206,16 +194,72 @@
                 "url": "https://api.github.com/users/vigoux",
                 "user_view_type": "public"
             }
+        },
+        {
+            "author_association": "CONTRIBUTOR",
+            "body": "#31400 shipped range-based Tree-sitter highlighting, which reduces the work spent on off-screen text in long lines.\n\nI retested with a synthetic 25.2 MB single-line JSON file on nightly (`v0.13.0-dev-2217+gcb48904c49`) with `nowrap`. The median `:redraw!` time near the end of the line was about 76 ms with Tree-sitter either enabled or disabled. Near the start of the line, it stayed under 1 ms. These measurements cover redraws after the initial parse.\n\nCan anyone still reproduce the original Tree-sitter-specific slowdown on a recent build? If that part has been resolved, would it make sense to close this issue and track the remaining long-line redraw cost separately?\n",
+            "created_at": "2026-11-28T12:52:33Z",
+            "html_url": "https://github.com/neovim/neovim/issues/14756#issuecomment-7239528246",
+            "id": 7239528246,
+            "issue_url": "https://api.github.com/repos/neovim/neovim/issues/14756",
+            "minimized": null,
+            "node_id": "IC_kwDOAPphoM8AAAABr4JvNg",
+            "performed_via_github_app": null,
+            "pin": null,
+            "reactions": {
+                "+1": 0,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 4,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 4,
+                "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7239528246/reactions"
+            },
+            "updated_at": "2026-11-28T12:52:33Z",
+            "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7239528246",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/19735328?v=4",
+                "events_url": "https://api.github.com/users/chernetskyi/events{/privacy}",
+                "followers_url": "https://api.github.com/users/chernetskyi/followers",
+                "following_url": "https://api.github.com/users/chernetskyi/following{/other_user}",
+                "gists_url": "https://api.github.com/users/chernetskyi/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/chernetskyi",
+                "id": 19735328,
+                "login": "chernetskyi",
+                "node_id": "MDQ6VXNlcjE5NzM1MzI4",
+                "organizations_url": "https://api.github.com/users/chernetskyi/orgs",
+                "received_events_url": "https://api.github.com/users/chernetskyi/received_events",
+                "repos_url": "https://api.github.com/users/chernetskyi/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/chernetskyi/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/chernetskyi/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/chernetskyi",
+                "user_view_type": "public"
+            }
         }
     ],
-    "comments": 4,
+    "comments": 5,
     "comments_url": "https://api.github.com/repos/neovim/neovim/issues/14756/comments",
     "created_at": "2021-06-09T07:01:09Z",
     "events_url": "https://api.github.com/repos/neovim/neovim/issues/14756/events",
     "html_url": "https://github.com/neovim/neovim/issues/14756",
     "id": 915862154,
+    "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "blocking": 0,
+        "total_blocked_by": 0,
+        "total_blocking": 0
+    },
+    "issue_field_values": [],
     "labels": [
         {
+            "archived_at": null,
+            "archived_by": null,
             "color": "FEF2C0",
             "default": false,
             "description": "performance, latency, cpu/memory usage",
@@ -225,6 +269,19 @@
             "url": "https://api.github.com/repos/neovim/neovim/labels/performance"
         },
         {
+            "archived_at": null,
+            "archived_by": null,
+            "color": "FBCA04",
+            "default": false,
+            "description": "Waiting for reply, will auto-close after 30 days.",
+            "id": 248229439,
+            "name": "needs:response",
+            "node_id": "MDU6TGFiZWwyNDgyMjk0Mzk=",
+            "url": "https://api.github.com/repos/neovim/neovim/labels/needs:response"
+        },
+        {
+            "archived_at": null,
+            "archived_by": null,
             "color": "c5def5",
             "default": false,
             "description": "",
@@ -238,7 +295,7 @@
     "locked": false,
     "milestone": {
         "closed_at": null,
-        "closed_issues": 726,
+        "closed_issues": 910,
         "created_at": "2014-05-10T20:43:04Z",
         "creator": {
             "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
@@ -268,17 +325,19 @@
         "labels_url": "https://api.github.com/repos/neovim/neovim/milestones/6/labels",
         "node_id": "MDk6TWlsZXN0b25lNjU1MDM3",
         "number": 6,
-        "open_issues": 630,
+        "open_issues": 709,
         "state": "open",
         "title": "backlog",
-        "updated_at": "2025-07-07T03:51:31Z",
+        "updated_at": "2026-12-04T13:59:39Z",
         "url": "https://api.github.com/repos/neovim/neovim/milestones/6"
     },
     "node_id": "MDU6SXNzdWU5MTU4NjIxNTQ=",
     "number": 14756,
+    "parent_issue_url": "https://api.github.com/repos/neovim/neovim/issues/22426",
     "performed_via_github_app": null,
+    "pinned_comment": null,
     "reactions": {
-        "+1": 3,
+        "+1": 4,
         "-1": 0,
         "confused": 0,
         "eyes": 0,
@@ -286,12 +345,13 @@
         "hooray": 0,
         "laugh": 0,
         "rocket": 0,
-        "total_count": 3,
+        "total_count": 4,
         "url": "https://api.github.com/repos/neovim/neovim/issues/14756/reactions"
     },
     "repository_url": "https://api.github.com/repos/neovim/neovim",
     "state": "open",
     "state_reason": null,
+    "status": null,
     "sub_issues_summary": {
         "completed": 0,
         "percent_completed": 0,
@@ -309,7 +369,7 @@
         "node_id": "IT_kwDOAGK_Pc4ACRyr",
         "updated_at": "2024-07-26T10:12:30Z"
     },
-    "updated_at": "2025-07-02T08:35:53Z",
+    "updated_at": "2026-11-28T13:10:57Z",
     "url": "https://api.github.com/repos/neovim/neovim/issues/14756",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/4547108?v=4",

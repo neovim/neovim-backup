@@ -194,9 +194,154 @@
                 "url": "https://api.github.com/users/justinmk",
                 "user_view_type": "public"
             }
+        },
+        {
+            "author_association": "NONE",
+            "body": "Additional data from 0.12.6 / macOS arm64: besides the interaction lag described here, this code path can also enter a **non-settling redraw loop** that pins one core indefinitely.\n\n**Stack** (two `sample`s taken 20 minutes apart on a stuck session, byte-identical):\n\n```\nui_flush -> win_ui_flush -> ui_ext_win_viewport -> win_text_height\n  -> plines_win_nofill -> decor_conceal_line -> decor_providers_invoke_conceal_line\n  -> nlua_call (highlighter _on_conceal_line) -> ts_query_cursor_next_match\n```\n\n**Ablation** — 3000-line markdown buffer, `conceallevel=2`, 50 Hz streaming appends driven over RPC, CPU sampled while appends run:\n\n| window setup | CPU |\n|---|---|\n| `conceallevel=2` only | ~1% |\n| `foldmethod=expr` + `foldexpr=v:lua.vim.treesitter.foldexpr()` only | ~1% |\n| both together | ~98–100% |\n\nSo the per-line `decor_conceal_line` walk and per-line foldexpr evaluation multiply, and `win_text_height` pays for both on every flush.\n\n**The non-settling loop**: one real session sat at 98–100% CPU for 5.5+ hours with RSS growing 1.0→1.4 GB while the user was idle. I suspect the async parse path in `runtime/lua/vim/treesitter/highlighter.lua` (~lines 589-596): each `tree:parse()` completion calls `nvim__redraw({ buf = buf, valid = false, flush = false })`, which re-enters the provider and re-parses; if a cycle re-detects changes, the loop never settles and the `highlighter.parsing` flag just toggles forever.\n\nRepro sketch (full harness available):\n\n```lua\n-- markdown buffer, 3000 lines, then every 20 ms:\nvim.api.nvim_buf_set_lines(buf, -1, -1, false, { \"streamed line \" .. n })\n-- window: conceallevel=2, foldmethod=expr, foldexpr=v:lua.vim.treesitter.foldexpr()\n```\n\nThis complements #42675 (per-drawn-line injected-tree visits): that one is the same per-line cost multiplier, while this reports the foldexpr amplification and the variant where the invalidation cycle does not terminate.\n",
+            "created_at": "2026-11-11T09:05:03Z",
+            "html_url": "https://github.com/neovim/neovim/issues/39699#issuecomment-6791720542",
+            "id": 6791720542,
+            "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39699",
+            "minimized": {
+                "reason": "outdated"
+            },
+            "node_id": "IC_kwDOAPphoM8AAAABlNFuXg",
+            "performed_via_github_app": null,
+            "pin": null,
+            "reactions": {
+                "+1": 0,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 0,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 0,
+                "url": "https://api.github.com/repos/neovim/neovim/issues/comments/6791720542/reactions"
+            },
+            "updated_at": "2026-11-11T11:11:56Z",
+            "url": "https://api.github.com/repos/neovim/neovim/issues/comments/6791720542",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/56761542?v=4",
+                "events_url": "https://api.github.com/users/jensenojs/events{/privacy}",
+                "followers_url": "https://api.github.com/users/jensenojs/followers",
+                "following_url": "https://api.github.com/users/jensenojs/following{/other_user}",
+                "gists_url": "https://api.github.com/users/jensenojs/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/jensenojs",
+                "id": 56761542,
+                "login": "jensenojs",
+                "node_id": "MDQ6VXNlcjU2NzYxNTQy",
+                "organizations_url": "https://api.github.com/users/jensenojs/orgs",
+                "received_events_url": "https://api.github.com/users/jensenojs/received_events",
+                "repos_url": "https://api.github.com/users/jensenojs/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/jensenojs/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/jensenojs/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/jensenojs",
+                "user_view_type": "public"
+            }
+        },
+        {
+            "author_association": "NONE",
+            "body": "Minimal self-contained repro (final follow-up). Environment: NVIM v0.12.6, macOS arm64, terminal.\n\n1. Install nvim-treesitter `main` and its markdown parser (any install method; the parser ends up in `~/.local/share/nvim/site/parser/markdown.so`).\n\n2. `minimal_init.lua`:\n\n```lua\nlocal home = os.getenv(\"HOME\")\nvim.opt.runtimepath:prepend(home .. \"/.local/share/nvim/lazy/nvim-treesitter\")\nvim.opt.runtimepath:append(home .. \"/.local/share/nvim/site\")\nrequire(\"nvim-treesitter\").setup({})\nvim.api.nvim_create_autocmd(\"FileType\", {\n  pattern = \"markdown\",\n  callback = function(args)\n    pcall(vim.treesitter.start, args.buf)\n    vim.wo.foldmethod = \"expr\"\n    vim.wo.foldexpr = \"v:lua.vim.treesitter.foldexpr()\"\n  end,\n})\n```\n\n3. `stress.lua`:\n\n```lua\nlocal buf = vim.api.nvim_create_buf(false, true)\nlocal lines = {}\nfor i = 1, 3000 do\n  if i % 20 == 1 then lines[#lines+1] = \"# Section \" .. i\n  elseif i % 20 == 5 then lines[#lines+1] = \"```lua\"\n  elseif i % 20 == 8 then lines[#lines+1] = \"```\"\n  else lines[#lines+1] = \"body text \" .. i .. \" **bold** `code`\" end\nend\nvim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)\nvim.api.nvim_win_set_buf(0, buf)\nvim.bo[buf].filetype = \"markdown\"\nvim.treesitter.start(buf, \"markdown\")\nvim.wo.conceallevel = 2\nvim.wo.foldmethod = \"expr\"\nvim.wo.foldexpr = \"v:lua.vim.treesitter.foldexpr()\"\nvim.cmd(\"redraw\")\n_G.t = vim.uv.new_timer()\nlocal n = 0\n_G.t:start(0, 20, vim.schedule_wrap(function()\n  n = n + 1\n  vim.api.nvim_buf_set_lines(buf, -1, -1, false, { \"streamed line \" .. n })\n  if n >= 1000 then _G.t:stop() _G.t:close() end\nend))\n```\n\n4. Run in a real terminal: `nvim --clean -u minimal_init.lua`, then `:lua dofile(\"/path/to/stress.lua\")`.\n\nExpected: `ps -o %cpu` on the nvim process shows ~99–100% for the whole 20 s streaming window (observed 98.9–99.5%), and the `sample` stack is dominated by `lua_pcall -> ts_query_cursor_next_match` from the scheduled buffer-update callbacks (`normal_execute -> nv_event -> nlua_schedule_event`), i.e. every streamed append triggers a full recompute pass whose cost is dominated by per-line treesitter query iteration through both the conceal-line decoration path and the treesitter foldexpr. Without the foldexpr lines (or without `conceallevel`), the same stream stays at ~1–3% CPU. In one long-running real session this state never settled (hours at ~100% CPU, RSS growing to ~1.4 GB, input no longer serviced).",
+            "created_at": "2026-11-11T09:42:41Z",
+            "html_url": "https://github.com/neovim/neovim/issues/39699#issuecomment-6792485898",
+            "id": 6792485898,
+            "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39699",
+            "minimized": {
+                "reason": "outdated"
+            },
+            "node_id": "IC_kwDOAPphoM8AAAABlN0cCg",
+            "performed_via_github_app": null,
+            "pin": null,
+            "reactions": {
+                "+1": 0,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 0,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 0,
+                "url": "https://api.github.com/repos/neovim/neovim/issues/comments/6792485898/reactions"
+            },
+            "updated_at": "2026-11-11T11:11:59Z",
+            "url": "https://api.github.com/repos/neovim/neovim/issues/comments/6792485898",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/56761542?v=4",
+                "events_url": "https://api.github.com/users/jensenojs/events{/privacy}",
+                "followers_url": "https://api.github.com/users/jensenojs/followers",
+                "following_url": "https://api.github.com/users/jensenojs/following{/other_user}",
+                "gists_url": "https://api.github.com/users/jensenojs/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/jensenojs",
+                "id": 56761542,
+                "login": "jensenojs",
+                "node_id": "MDQ6VXNlcjU2NzYxNTQy",
+                "organizations_url": "https://api.github.com/users/jensenojs/orgs",
+                "received_events_url": "https://api.github.com/users/jensenojs/received_events",
+                "repos_url": "https://api.github.com/users/jensenojs/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/jensenojs/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/jensenojs/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/jensenojs",
+                "user_view_type": "public"
+            }
+        },
+        {
+            "author_association": "MEMBER",
+            "body": "> Minimal self-contained repro (final follow-up). Environment: NVIM v0.12.6\n\nTesting on 0.12.6 is a waste of time, it is 1000s of commits behind master.",
+            "created_at": "2026-11-11T11:11:26Z",
+            "html_url": "https://github.com/neovim/neovim/issues/39699#issuecomment-6794259878",
+            "id": 6794259878,
+            "issue_url": "https://api.github.com/repos/neovim/neovim/issues/39699",
+            "minimized": null,
+            "node_id": "IC_kwDOAPphoM8AAAABlPgtpg",
+            "performed_via_github_app": null,
+            "pin": null,
+            "reactions": {
+                "+1": 0,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 0,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 0,
+                "url": "https://api.github.com/repos/neovim/neovim/issues/comments/6794259878/reactions"
+            },
+            "updated_at": "2026-11-11T11:11:26Z",
+            "url": "https://api.github.com/repos/neovim/neovim/issues/comments/6794259878",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
+                "events_url": "https://api.github.com/users/justinmk/events{/privacy}",
+                "followers_url": "https://api.github.com/users/justinmk/followers",
+                "following_url": "https://api.github.com/users/justinmk/following{/other_user}",
+                "gists_url": "https://api.github.com/users/justinmk/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/justinmk",
+                "id": 1359421,
+                "login": "justinmk",
+                "node_id": "MDQ6VXNlcjEzNTk0MjE=",
+                "organizations_url": "https://api.github.com/users/justinmk/orgs",
+                "received_events_url": "https://api.github.com/users/justinmk/received_events",
+                "repos_url": "https://api.github.com/users/justinmk/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/justinmk/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/justinmk/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/justinmk",
+                "user_view_type": "public"
+            }
         }
     ],
-    "comments": 4,
+    "comments": 7,
     "comments_url": "https://api.github.com/repos/neovim/neovim/issues/39699/comments",
     "created_at": "2026-05-09T14:06:28Z",
     "events_url": "https://api.github.com/repos/neovim/neovim/issues/39699/events",
@@ -211,6 +356,8 @@
     "issue_field_values": [],
     "labels": [
         {
+            "archived_at": null,
+            "archived_by": null,
             "color": "FEF2C0",
             "default": false,
             "description": "performance, latency, cpu/memory usage",
@@ -220,6 +367,8 @@
             "url": "https://api.github.com/repos/neovim/neovim/labels/performance"
         },
         {
+            "archived_at": null,
+            "archived_by": null,
             "color": "c5def5",
             "default": false,
             "description": "",
@@ -233,7 +382,7 @@
     "locked": false,
     "milestone": {
         "closed_at": null,
-        "closed_issues": 880,
+        "closed_issues": 910,
         "created_at": "2014-05-10T20:43:04Z",
         "creator": {
             "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
@@ -263,10 +412,10 @@
         "labels_url": "https://api.github.com/repos/neovim/neovim/milestones/6/labels",
         "node_id": "MDk6TWlsZXN0b25lNjU1MDM3",
         "number": 6,
-        "open_issues": 658,
+        "open_issues": 709,
         "state": "open",
         "title": "backlog",
-        "updated_at": "2026-08-31T15:18:44Z",
+        "updated_at": "2026-12-04T13:59:39Z",
         "url": "https://api.github.com/repos/neovim/neovim/milestones/6"
     },
     "node_id": "I_kwDOAPphoM8AAAABBwT_Bg",
@@ -274,7 +423,7 @@
     "performed_via_github_app": null,
     "pinned_comment": null,
     "reactions": {
-        "+1": 1,
+        "+1": 2,
         "-1": 0,
         "confused": 0,
         "eyes": 0,
@@ -282,12 +431,13 @@
         "hooray": 0,
         "laugh": 0,
         "rocket": 0,
-        "total_count": 1,
+        "total_count": 2,
         "url": "https://api.github.com/repos/neovim/neovim/issues/39699/reactions"
     },
     "repository_url": "https://api.github.com/repos/neovim/neovim",
     "state": "open",
     "state_reason": null,
+    "status": null,
     "sub_issues_summary": {
         "completed": 0,
         "percent_completed": 0,
@@ -305,7 +455,7 @@
         "node_id": "IT_kwDOAGK_Pc4ACRyr",
         "updated_at": "2024-07-26T10:12:30Z"
     },
-    "updated_at": "2026-08-29T11:09:59Z",
+    "updated_at": "2026-11-11T11:11:59Z",
     "url": "https://api.github.com/repos/neovim/neovim/issues/39699",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/6276613?v=4",
