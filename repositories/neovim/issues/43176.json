@@ -1,0 +1,103 @@
+{
+    "active_lock_reason": null,
+    "assignee": null,
+    "assignees": [],
+    "author_association": "CONTRIBUTOR",
+    "body": "### Problem\n\nBasically what the title says. This issue occurred for me because I used a directory browsing plugin which wraps the [lf](https://github.com/gokcehan/lf) file manager: when a buffer whose name points to a directory is opened, it wipes it out and opens a terminal buffer in its place.\n\n### Steps to reproduce\n\nPut this in an `init.vim` (this is essentially what the TUI file manager plugin is doing):\n```vim\nautocmd BufEnter *\n  \\ if isdirectory(expand('<amatch>'))\n  \\|  execute 'bwipeout' expand('<abuf>')\n  \\|  enew\n  \\|  call termopen(['echo', '$ lf', expand('<amatch>')])\n  \\|  startinsert\n  \\|endif\n```\nAlthough, strictly speaking, this is more than enough to replicate the bug:\n```vim\nautocmd BufEnter * bwipeout %\n```\nAnd then run `nvim -u init.vim` and try to `:edit` some directory. You'll get an error along the lines of:\n```\nError in BufEnter Autocommands for \"*\":                                                                                                                                                                             \nLua callback: ...eovim-unwrapped-0.13.0/share/nvim/runtime/plugin/dir.lua:41: Invalid buffer id: 2                                                                                                                  \nstack traceback:                                                                                                                                                                                                    \n        [C]: in function '__index'                                                                                                                                                                                  \n        ...eovim-unwrapped-0.13.0/share/nvim/runtime/plugin/dir.lua:41: in function 'should_open'                                                                                                                   \n        ...eovim-unwrapped-0.13.0/share/nvim/runtime/plugin/dir.lua:61: in function <...eovim-unwrapped-0.13.0/share/nvim/runtime/plugin/dir.lua:60>\n```\n\nThe problematic code is here: https://github.com/neovim/neovim/blob/v0.13.0/runtime/plugin/dir.lua#L41\n\n### Expected behavior\n\nI expect no error. I believe that a simple change is enough to address this bug:\n```diff\ndiff --git a/runtime/plugin/dir.lua b/runtime/plugin/dir.lua\nindex d2204fca6d..104a6733cc 100644\n--- a/runtime/plugin/dir.lua\n+++ b/runtime/plugin/dir.lua\n@@ -35,6 +35,9 @@ end, { silent = true, desc = 'Reload directory' })\n ---@param path string\n ---@return boolean\n local function should_open(buf, path)\n+  if not vim.api.nvim_buf_is_loaded(buf) then\n+    return false\n+  end\n   if path == '' then\n     return false\n   end\n```\n`nvim_buf_is_loaded` will check that the buffer was neither wiped out, nor deleted, nor unloaded.\n\n### Nvim version (nvim -v)\n\nNVIM v0.13.0 Build type: Release LuaJIT 2.1.1791890110\n\n### Vim (not Nvim) behaves the same?\n\nN/A\n\n### Operating system/version\n\nNixOS 27.05.20261206.f13cc22\n\n### Terminal name/version\n\nkitty 0.51.1\n\n### $TERM environment variable\n\nxterm-kitty\n\n### Installation\n\nbuilt from source at v0.13.0",
+    "closed_at": null,
+    "closed_by": null,
+    "comment_data": [],
+    "comments": 0,
+    "comments_url": "https://api.github.com/repos/neovim/neovim/issues/43176/comments",
+    "created_at": "2026-12-11T02:10:18Z",
+    "events_url": "https://api.github.com/repos/neovim/neovim/issues/43176/events",
+    "html_url": "https://github.com/neovim/neovim/issues/43176",
+    "id": 6935094927,
+    "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "blocking": 0,
+        "total_blocked_by": 0,
+        "total_blocking": 0
+    },
+    "issue_field_values": [],
+    "labels": [
+        {
+            "archived_at": null,
+            "archived_by": null,
+            "color": "C5DEF5",
+            "default": false,
+            "description": "dir.lua, builtin directory browser",
+            "id": 11694059942,
+            "name": "plugin-dir",
+            "node_id": "LA_kwDOAPphoM8AAAACuQUxpg",
+            "url": "https://api.github.com/repos/neovim/neovim/labels/plugin-dir"
+        }
+    ],
+    "labels_url": "https://api.github.com/repos/neovim/neovim/issues/43176/labels{/name}",
+    "locked": false,
+    "milestone": null,
+    "node_id": "I_kwDOAPphoM8AAAABnV0mjw",
+    "number": 43176,
+    "performed_via_github_app": null,
+    "pinned_comment": null,
+    "reactions": {
+        "+1": 0,
+        "-1": 0,
+        "confused": 0,
+        "eyes": 0,
+        "heart": 0,
+        "hooray": 0,
+        "laugh": 0,
+        "rocket": 0,
+        "total_count": 0,
+        "url": "https://api.github.com/repos/neovim/neovim/issues/43176/reactions"
+    },
+    "repository_url": "https://api.github.com/repos/neovim/neovim",
+    "state": "open",
+    "state_reason": null,
+    "status": {
+        "category": "backlog",
+        "id": 2,
+        "name": "Backlog"
+    },
+    "sub_issues_summary": {
+        "completed": 0,
+        "percent_completed": 0,
+        "total": 0
+    },
+    "timeline_url": "https://api.github.com/repos/neovim/neovim/issues/43176/timeline",
+    "title": "dir.lua crashes if the buffer gets wiped out before its BufEnter autocmd gets a chance to run",
+    "type": {
+        "color": "red",
+        "created_at": "2024-01-25T10:10:19Z",
+        "description": "An unexpected problem or behavior",
+        "id": 597163,
+        "is_enabled": true,
+        "name": "Bug",
+        "node_id": "IT_kwDOAGK_Pc4ACRyr",
+        "updated_at": "2024-07-26T10:12:30Z"
+    },
+    "updated_at": "2026-12-11T03:30:47Z",
+    "url": "https://api.github.com/repos/neovim/neovim/issues/43176",
+    "user": {
+        "avatar_url": "https://avatars.githubusercontent.com/u/15367354?v=4",
+        "events_url": "https://api.github.com/users/dmitmel/events{/privacy}",
+        "followers_url": "https://api.github.com/users/dmitmel/followers",
+        "following_url": "https://api.github.com/users/dmitmel/following{/other_user}",
+        "gists_url": "https://api.github.com/users/dmitmel/gists{/gist_id}",
+        "gravatar_id": "",
+        "html_url": "https://github.com/dmitmel",
+        "id": 15367354,
+        "login": "dmitmel",
+        "node_id": "MDQ6VXNlcjE1MzY3MzU0",
+        "organizations_url": "https://api.github.com/users/dmitmel/orgs",
+        "received_events_url": "https://api.github.com/users/dmitmel/received_events",
+        "repos_url": "https://api.github.com/users/dmitmel/repos",
+        "site_admin": false,
+        "starred_url": "https://api.github.com/users/dmitmel/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/dmitmel/subscriptions",
+        "type": "User",
+        "url": "https://api.github.com/users/dmitmel",
+        "user_view_type": "public"
+    }
+}
