@@ -46,8 +46,28 @@
     ],
     "author_association": "CONTRIBUTOR",
     "body": "### Problem\n\n`lock_sync()` installs lockfile entries that are missing on disk. If such an install fails (unreachable `src`, no network, or a declined confirmation), the cleanup loop in `install_list()` removes the entry from the in-memory `plugin_lock` **without writing the lockfile** and **without showing the error** (the error only lands in `p.info.err`, which `lock_sync()` never reads; #41031 removed its `lock_write()`).\n\nFor the rest of the session `vim.pack` therefore disagrees with its own lockfile:\n\n- `vim.pack.get()` omits the plugin, although the lockfile still lists it;\n- `vim.pack.del({ name })` raises ``Plugin `name` is not installed``;\n- no message is printed for the failed install (only the progress line).\n\nA consumer that treats `get()` as \"the managed set\" (e.g. an orphan detector) silently misses the entry, and there is no API left to act on it in that session.\n\n### Steps to reproduce\n\n```sh\n#!/usr/bin/env bash\nset -eu\ntmp=$(mktemp -d)\nexport XDG_CONFIG_HOME=\"$tmp/config\" XDG_DATA_HOME=\"$tmp/data\" XDG_STATE_HOME=\"$tmp/state\" XDG_CACHE_HOME=\"$tmp/cache\"\nmkdir -p \"$XDG_CONFIG_HOME/nvim\" \"$XDG_DATA_HOME\" \"$tmp/src/repo\"\n\ngit -C \"$tmp/src/repo\" init -q\nprintf 'return {}\\n' > \"$tmp/src/repo/init.lua\"\ngit -C \"$tmp/src/repo\" add -A\ngit -C \"$tmp/src/repo\" -c user.name=x -c user.email=x@x commit -qm init\n\n# 1. install one plugin through vim.pack, which writes the lockfile\nnvim --clean --headless -c \"lua vim.pack.add({ { src = '$tmp/src/repo', name = 'repo' } })\" -c 'qa!' >/dev/null 2>&1\n\n# 2. the plugin directory goes missing, the lockfile keeps its entry\nrm -rf \"$XDG_DATA_HOME/nvim/site/pack/core/opt/repo\"\n\n# 3. the lock-entry source is unreachable, so the sync install fails\nsed -i 's#\\(.*\"src\": \\).*#\\1\"/nonexistent/repo\"#' \"$XDG_CONFIG_HOME/nvim/nvim-pack-lock.json\"\n\npython3 -c \"import json;print('lock entries:', list(json.load(open('$XDG_CONFIG_HOME/nvim/nvim-pack-lock.json'))['plugins']))\"\nnvim --clean --headless -c 'lua io.write(\"GET=\"..#vim.pack.get()..\"\\n\")' -c 'qa!' 2>/dev/null | grep GET\nnvim --clean --headless -c \"lua local ok,e=pcall(vim.pack.del,{'repo'}); io.write('DEL='..tostring(ok)..' '..tostring(e)..'\\n')\" -c 'qa!' 2>/dev/null | grep DEL\npython3 -c \"import json;print('lock after:  ', list(json.load(open('$XDG_CONFIG_HOME/nvim/nvim-pack-lock.json'))['plugins']))\"\n```\n\nOn v0.12.6 (system package):\n\n```\nlock entries: ['repo']\nGET=0\nDEL=false /usr/share/nvim/runtime/lua/vim/pack.lua:1472: Plugin `repo` is not installed\nlock after:   ['repo']\n```\n\n### Expected behavior\n\nFor an entry that came from the lockfile (not from the current call's `vim.pack.add()` specs), a failed install should keep it in the session's lock state and report the failure. That keeps `get()`/`del()` consistent with the file, and #41031's \"do not write the lockfile when installing from it\" stays true.\n\nAlternatively, if \"a plugin that did not install is not managed\" (as in #38702) is intended here as well, persist the removal with `lock_write()` so `get()`, `del()` and the file agree, and surface the errors the way `add()` does.\n\n### Additional context\n\n- #38702: dropping entries for failed `vim.pack.add()` installs is intended; `add()` raises the collected errors, so the user sees them.\n- #41031: removed `lock_write()` from the lockfile-sync install path. `install_list()`'s cleanup still mutates `plugin_lock`, so a failed lockfile-driven install now leaves the file and the session state inconsistent.\n- Master looks unchanged: compared to 0.12.6, `lock_sync()` and `install_list()` differ only in event batching.\n- Found from a downstream orphan-cleanup false negative (the lockfile had 22 entries, `vim.pack.get()` could return 0).\n",
-    "closed_at": null,
-    "closed_by": null,
+    "closed_at": "2026-12-17T13:45:26Z",
+    "closed_by": {
+        "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
+        "events_url": "https://api.github.com/users/justinmk/events{/privacy}",
+        "followers_url": "https://api.github.com/users/justinmk/followers",
+        "following_url": "https://api.github.com/users/justinmk/following{/other_user}",
+        "gists_url": "https://api.github.com/users/justinmk/gists{/gist_id}",
+        "gravatar_id": "",
+        "html_url": "https://github.com/justinmk",
+        "id": 1359421,
+        "login": "justinmk",
+        "node_id": "MDQ6VXNlcjEzNTk0MjE=",
+        "organizations_url": "https://api.github.com/users/justinmk/orgs",
+        "received_events_url": "https://api.github.com/users/justinmk/received_events",
+        "repos_url": "https://api.github.com/users/justinmk/repos",
+        "site_admin": false,
+        "starred_url": "https://api.github.com/users/justinmk/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/justinmk/subscriptions",
+        "type": "User",
+        "url": "https://api.github.com/users/justinmk",
+        "user_view_type": "public"
+    },
     "comment_data": [
         {
             "author_association": "MEMBER",
@@ -315,7 +335,7 @@
     "locked": false,
     "milestone": {
         "closed_at": null,
-        "closed_issues": 6,
+        "closed_issues": 16,
         "created_at": "2026-10-09T15:09:25Z",
         "creator": {
             "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
@@ -345,10 +365,10 @@
         "labels_url": "https://api.github.com/repos/neovim/neovim/milestones/63/labels",
         "node_id": "MI_kwDOAPphoM4BGXfH",
         "number": 63,
-        "open_issues": 28,
+        "open_issues": 27,
         "state": "open",
         "title": "0.13.1",
-        "updated_at": "2026-12-15T14:06:17Z",
+        "updated_at": "2026-12-18T16:43:34Z",
         "url": "https://api.github.com/repos/neovim/neovim/milestones/63"
     },
     "node_id": "I_kwDOAPphoM8AAAABiJN28A",
@@ -368,12 +388,12 @@
         "url": "https://api.github.com/repos/neovim/neovim/issues/42971/reactions"
     },
     "repository_url": "https://api.github.com/repos/neovim/neovim",
-    "state": "open",
-    "state_reason": null,
+    "state": "closed",
+    "state_reason": "completed",
     "status": {
-        "category": "started",
-        "id": 8,
-        "name": "In review"
+        "category": "completed",
+        "id": 5,
+        "name": "Done"
     },
     "sub_issues_summary": {
         "completed": 0,
@@ -392,7 +412,7 @@
         "node_id": "IT_kwDOAGK_Pc4ACRyr",
         "updated_at": "2024-07-26T10:12:30Z"
     },
-    "updated_at": "2026-12-12T14:28:24Z",
+    "updated_at": "2026-12-17T13:45:26Z",
     "url": "https://api.github.com/repos/neovim/neovim/issues/42971",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/1529486?v=4",

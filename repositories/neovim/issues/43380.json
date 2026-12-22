@@ -1,0 +1,103 @@
+{
+    "active_lock_reason": null,
+    "assignee": null,
+    "assignees": [],
+    "author_association": "NONE",
+    "body": "### Problem\n\n`vim.func._memoize` can return `nil` instead of the memoized result, failing with:\n\n```\nvim/F:80: attempt to index local 't' (a nil value)\n```\n\nSeen in the wild through treesitter's `has_parser` (driven here by render-markdown.nvim's injection parsing):\n\n```\nError  vim.schedule callback: vim/F:80: attempt to index local 't' (a nil value)\nstack traceback:\n\tvim/F:80: in function 'has_parser'\n\t.../runtime/lua/vim/treesitter/languagetree.lua:1043: in function 'resolve_lang'\n\t.../runtime/lua/vim/treesitter/languagetree.lua:1068: in function '_get_injection'\n\t.../runtime/lua/vim/treesitter/languagetree.lua:1140: in function '_get_injections'\n\t.../runtime/lua/vim/treesitter/languagetree.lua:695: in function '_parse'\n\t.../runtime/lua/vim/treesitter/languagetree.lua:640: in function 'parse'\n\t...render-markdown.nvim/lua/render-markdown/request/view.lua:62: in function 'parse'\n\t...\n```\n\n(`_memoize`'s own frame is missing because `return vim.F.unpack_len(...)` is a tail call.)\n\n#### Root cause\n\n`__call` writes the result into the cache and then reads it back with a second lookup ([`_memoize.lua#L78-L85`](https://github.com/neovim/neovim/blob/45a6de49c079f960f5fffda32700ce98f5e1f690/runtime/lua/vim/func/_memoize.lua#L78-L85)):\n\n```lua\nif cache[key] == nil then\n  cache[key] = vim.F.pack_len(fn(...))\nend\nreturn vim.F.unpack_len(cache[key])\n```\n\nThe cache is a weak `'kv'` table by default ([L44-L48](https://github.com/neovim/neovim/blob/45a6de49c079f960f5fffda32700ce98f5e1f690/runtime/lua/vim/func/_memoize.lua#L44-L48)), and between the store and the second read the freshly packed table is referenced by nothing but that weak table. If a GC atomic phase runs in that window, it clears the entry and `unpack_len` receives `nil`. The hit path has the same window between the `== nil` check and the second read.\n\nThe interpreter never runs a GC step between those bytecodes, but LuaJIT does:\n\n1. Compiled traces only check the GC at a trace head and at `LOOP` ([`lj_asm.c#L2588-L2593`](https://github.com/LuaJIT/LuaJIT/blob/b82d612fe6d4d9901e63cb9fb9d7ddd201b03180/src/lj_asm.c#L2588-L2593)). The atomic phase is never run on trace ([`lj_gc.c#L673-L676`](https://github.com/LuaJIT/LuaJIT/blob/b82d612fe6d4d9901e63cb9fb9d7ddd201b03180/src/lj_gc.c#L673-L676)); instead, the check that finishes propagation forces a trace exit ([`lj_gc.c#L768-L777`](https://github.com/LuaJIT/LuaJIT/blob/b82d612fe6d4d9901e63cb9fb9d7ddd201b03180/src/lj_gc.c#L768-L777)), and `lj_trace_exit` runs the atomic step right at the exit's PC before resuming the interpreter ([`lj_trace.c#L947-L949`](https://github.com/LuaJIT/LuaJIT/blob/b82d612fe6d4d9901e63cb9fb9d7ddd201b03180/src/lj_trace.c#L947-L949)).\n2. In `__call`'s bytecode, side traces start at pc 16, the `GGET vim` of line 84. This is the join point after the `if`, i.e. after the `TSETV` store (pc 15) and before the second `TGETV` (pc 19). Checked with `jit.attach(..., 'trace')`.\n3. The stack slot that held the packed table is dead at pc 16, so the exit snapshot doesn't restore it. When such a side trace allocates, it gets a head GC check; if that check is the one that completes propagation, the atomic phase runs at pc 16, finds the table unmarked, clears the weak entry, and line 84 reads `nil`.\n\nConsistent with this, the failure disappears with `jit.off()`, and also with a `__call` that keeps the value in a local.\n\n### Steps to reproduce\n\nSave as `repro.lua` and run `nvim --clean --headless -l repro.lua`. It runs three variants (unmodified `_memoize`, `jit.off()`, and a fixed `__call`), each in fresh child processes, and exits 1 if the unmodified variant fails. Every call misses the cache (unique keys), and the allocation *after* the call gives the side trace at pc 16 its head GC check; without either, I could not trigger it.\n\n```lua\n-- Repro: vim.func._memoize returns nil when a GC atomic phase clears its weak\n-- cache entry between `cache[key] = ...` and `return unpack_len(cache[key])`.\n--\n-- Run: nvim --clean --headless -l repro.lua\n-- Env: N (calls per run, default 2e6), RUNS (fresh processes per variant, default 3)\n--\n-- Each run is a fresh child process: JIT state left over from an earlier run in\n-- the same process (hot counters, penalties) suppresses the race.\n\nlocal variant = os.getenv('VARIANT')\n\nif not variant then\n  local self = debug.getinfo(1, 'S').source:sub(2)\n  local runs = tonumber(os.getenv('RUNS') or '3')\n  io.stdout:write(('%s, %s\\n'):format(tostring(vim.version()), jit.version))\n  local totals = {}\n  for _, v in ipairs({ 'upstream', 'jit.off', 'fixed' }) do\n    totals[v] = 0\n    for _ = 1, runs do\n      local r = vim.system({ vim.v.progpath, '--clean', '--headless', '-l', self },\n        { env = { VARIANT = v }, text = true }):wait()\n      local fails = tonumber(r.stdout:match('fails=(%d+)')) or -1\n      totals[v] = totals[v] + fails\n      io.stdout:write(r.stdout, r.stderr)\n    end\n  end\n  io.stdout:write(('\\ntotal fails: upstream=%d jit.off=%d fixed=%d\\n'):format(\n    totals.upstream, totals['jit.off'], totals.fixed))\n  os.exit(totals.upstream > 0 and 1 or 0)\nend\n\nlocal N = tonumber(os.getenv('N') or '2e6')\nlocal fn = function(k) return k end\nlocal memo = vim.func._memoize(1, fn) -- default: weak ('kv') cache\n\nif variant == 'jit.off' then\n  jit.off()\nelseif variant == 'fixed' then\n  -- Same logic, but the stored value is kept in a local, so it stays reachable.\n  getmetatable(memo).__call = function(self, ...)\n    local key = self._hash(...)\n    local cache = self._cache\n    local v = cache[key]\n    if v == nil then\n      v = vim.F.pack_len(fn(...))\n      cache[key] = v\n    end\n    return vim.F.unpack_len(v)\n  end\nend\n\nlocal ring, fails, first = {}, 0, nil\nfor i = 1, N do\n  local ok, err = pcall(memo, i)\n  if not ok then\n    fails = fails + 1\n    first = first or err\n  end\n  ring[i % 256] = { i } -- allocation after the call => GC check at the side trace head\nend\nio.stdout:write(('%-9s fails=%-5d / %d  %s\\n'):format(variant, fails, N, first or ''))\n```\n\nOutput:\n\n```\n0.13.0+v0.13.0, LuaJIT 2.1.1795877850\nupstream  fails=66    / 2000000  vim/F:80: attempt to index local 't' (a nil value)\nupstream  fails=186   / 2000000  vim/F:80: attempt to index local 't' (a nil value)\nupstream  fails=212   / 2000000  vim/F:80: attempt to index local 't' (a nil value)\njit.off   fails=0     / 2000000\njit.off   fails=0     / 2000000\njit.off   fails=0     / 2000000\nfixed     fails=0     / 2000000\nfixed     fails=0     / 2000000\nfixed     fails=0     / 2000000\n\ntotal fails: upstream=464 jit.off=0 fixed=0\n```\n\nThe nightly binary needs glibc 2.34, which this machine (glibc 2.31) lacks, so I loaded the current nightly runtime into the 0.13.0 binary (`--cmd 'set rtp^=<nightly>/share/nvim/runtime'`, confirmed via `debug.getinfo` that nightly's `_memoize.lua` is the one in use). It fails the same way: a plain loop of `assert(memo(i) == i)` followed by `ring[i % 256] = { i }`, 2e6 iterations, errors with `vim/F:80` on every run. `__call` is unchanged on `master` (45a6de49c079).\n\n### Expected behavior\n\nA memoized function always returns `fn`'s result. A weak cache may cause recomputation, but never a `nil` result.\n\nSuggested fix: keep the value in a local so it stays reachable until it is unpacked, which also saves a lookup:\n\n```diff\n     __call = function(self, ...)\n       local key = self._hash(...)\n       local cache = self._cache\n-      if cache[key] == nil then\n-        cache[key] = vim.F.pack_len(fn(...))\n+      local v = cache[key]\n+      if v == nil then\n+        v = vim.F.pack_len(fn(...))\n+        cache[key] = v\n       end\n-      return vim.F.unpack_len(cache[key])\n+      return vim.F.unpack_len(v)\n     end,\n```\n\nRelated: #31969 (the same weak cache, from the performance angle). I'm happy to send a PR with this fix and a test.\n\n### Nvim version (nvim -v)\n\nNVIM v0.13.0 (RelWithDebInfo, LuaJIT 2.1.1795877850); also with the nightly runtime at 45a6de49c079\n\n### Vim (not Nvim) behaves the same?\n\nN/A (Nvim Lua runtime)\n\n### Operating system/version\n\nUbuntu 20.04.6 LTS, x86_64\n\n### Terminal name/version\n\nN/A (reproduces with `--headless`)\n\n### $TERM environment variable\n\nN/A (headless)\n\n### Installation\n\nsnap\n",
+    "closed_at": null,
+    "closed_by": null,
+    "comment_data": [],
+    "comments": 0,
+    "comments_url": "https://api.github.com/repos/neovim/neovim/issues/43380/comments",
+    "created_at": "2026-12-20T16:53:35Z",
+    "events_url": "https://api.github.com/repos/neovim/neovim/issues/43380/events",
+    "html_url": "https://github.com/neovim/neovim/issues/43380",
+    "id": 7139801514,
+    "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "blocking": 0,
+        "total_blocked_by": 0,
+        "total_blocking": 0
+    },
+    "issue_field_values": [],
+    "labels": [
+        {
+            "archived_at": null,
+            "archived_by": null,
+            "color": "c5def5",
+            "default": false,
+            "description": "stdlib",
+            "id": 573222693,
+            "name": "lua",
+            "node_id": "MDU6TGFiZWw1NzMyMjI2OTM=",
+            "url": "https://api.github.com/repos/neovim/neovim/labels/lua"
+        }
+    ],
+    "labels_url": "https://api.github.com/repos/neovim/neovim/issues/43380/labels{/name}",
+    "locked": false,
+    "milestone": null,
+    "node_id": "I_kwDOAPphoM8AAAABqZC5qg",
+    "number": 43380,
+    "performed_via_github_app": null,
+    "pinned_comment": null,
+    "reactions": {
+        "+1": 0,
+        "-1": 0,
+        "confused": 0,
+        "eyes": 0,
+        "heart": 0,
+        "hooray": 0,
+        "laugh": 0,
+        "rocket": 0,
+        "total_count": 0,
+        "url": "https://api.github.com/repos/neovim/neovim/issues/43380/reactions"
+    },
+    "repository_url": "https://api.github.com/repos/neovim/neovim",
+    "state": "open",
+    "state_reason": null,
+    "status": {
+        "category": "backlog",
+        "id": 2,
+        "name": "Backlog"
+    },
+    "sub_issues_summary": {
+        "completed": 0,
+        "percent_completed": 0,
+        "total": 0
+    },
+    "timeline_url": "https://api.github.com/repos/neovim/neovim/issues/43380/timeline",
+    "title": "vim.func._memoize can return nil: weak cache entry collected between store and re-read under LuaJIT (`vim/F:80: attempt to index local 't'`)",
+    "type": {
+        "color": "red",
+        "created_at": "2024-01-25T10:10:19Z",
+        "description": "An unexpected problem or behavior",
+        "id": 597163,
+        "is_enabled": true,
+        "name": "Bug",
+        "node_id": "IT_kwDOAGK_Pc4ACRyr",
+        "updated_at": "2024-07-26T10:12:30Z"
+    },
+    "updated_at": "2026-12-21T00:43:27Z",
+    "url": "https://api.github.com/repos/neovim/neovim/issues/43380",
+    "user": {
+        "avatar_url": "https://avatars.githubusercontent.com/u/2580506?v=4",
+        "events_url": "https://api.github.com/users/ImmanuelHaffner/events{/privacy}",
+        "followers_url": "https://api.github.com/users/ImmanuelHaffner/followers",
+        "following_url": "https://api.github.com/users/ImmanuelHaffner/following{/other_user}",
+        "gists_url": "https://api.github.com/users/ImmanuelHaffner/gists{/gist_id}",
+        "gravatar_id": "",
+        "html_url": "https://github.com/ImmanuelHaffner",
+        "id": 2580506,
+        "login": "ImmanuelHaffner",
+        "node_id": "MDQ6VXNlcjI1ODA1MDY=",
+        "organizations_url": "https://api.github.com/users/ImmanuelHaffner/orgs",
+        "received_events_url": "https://api.github.com/users/ImmanuelHaffner/received_events",
+        "repos_url": "https://api.github.com/users/ImmanuelHaffner/repos",
+        "site_admin": false,
+        "starred_url": "https://api.github.com/users/ImmanuelHaffner/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/ImmanuelHaffner/subscriptions",
+        "type": "User",
+        "url": "https://api.github.com/users/ImmanuelHaffner",
+        "user_view_type": "public"
+    }
+}

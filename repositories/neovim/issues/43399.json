@@ -1,0 +1,186 @@
+{
+    "active_lock_reason": null,
+    "assignee": null,
+    "assignees": [],
+    "author_association": "NONE",
+    "body": "### Problem\n\nOn Windows the `:checkhealth` command report the following error:\n```\nConfiguration ~\n- ❌ ERROR Locale does not support UTF-8. Unicode characters may not display correctly.\n  $LANG= $LC_ALL= $LC_CTYPE=\n  - ADVICE:\n    - If using tmux, try the -u option.\n    - Ensure that your terminal/shell/tmux/etc inherits the environment, or set $LANG explicitly.\n    - Configure your system locale.\n```\n\nTo my knowledge it is a false positive. The Unicode characters are displayed correctly on both the terminal version of Neovim (`nvim.exe`) and the GUI client (e.g. `nvim-qt.exe`).\n\nIt is possible to get rid of the `:checkhealth` error by defining the `LANG` environment variable (e.g.:  `set LANG=en_US.UTF-8`) but maybe Neovim shouldn't report that error on the Windows platform.\n\n### Steps to reproduce\n\n```\nnvim --clean\n:checkhealth\n```\nNeovim report the following error:\n```\nConfiguration ~\n- ❌ ERROR Locale does not support UTF-8. Unicode characters may not display correctly.\n  $LANG= $LC_ALL= $LC_CTYPE=\n  - ADVICE:\n    - If using tmux, try the -u option.\n    - Ensure that your terminal/shell/tmux/etc inherits the environment, or set $LANG explicitly.\n    - Configure your system locale.\n```\n\n\n\n\n### Expected behavior\n\nNo error should be reported.\n\n### Nvim version (nvim -v)\n\n0.13\n\n### Vim (not Nvim) behaves the same?\n\nYes\n\n### Operating system/version\n\nWindows 11\n\n### Terminal name/version\n\nUndefined\n\n### $TERM environment variable\n\nUndefined\n\n### Installation\n\nPortable version",
+    "closed_at": null,
+    "closed_by": null,
+    "comment_data": [
+        {
+            "author_association": "NONE",
+            "body": "This comes from `runtime/lua/vim/health/health.lua` lines 123-138:\n\n```lua\nif vim.v.ctype == 'C' then\n  ok = false\n  health.error(\n    'Locale does not support UTF-8. Unicode characters may not display correctly.'\n    ...\n```\n\nThere's no `vim.fn.has('win32') == 0` guard on that check, so on Windows whenever `setlocale(LC_CTYPE, NULL)` comes back as `\"C\"` (with `$LANG`/`$LC_ALL`/`$LC_CTYPE` unset), `:checkhealth` flags it and prints the Unix/tmux advice even though Unicode works fine on Windows.\n\nGuarding that branch with `vim.fn.has('win32') == 0` (same pattern used elsewhere in `health.lua`) would avoid the false positive on Windows.\n",
+            "created_at": "2026-12-22T00:47:43Z",
+            "html_url": "https://github.com/neovim/neovim/issues/43399#issuecomment-7932122465",
+            "id": 7932122465,
+            "issue_url": "https://api.github.com/repos/neovim/neovim/issues/43399",
+            "minimized": null,
+            "node_id": "IC_kwDOAPphoM8AAAAB2MqVYQ",
+            "performed_via_github_app": null,
+            "pin": null,
+            "reactions": {
+                "+1": 0,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 0,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 0,
+                "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7932122465/reactions"
+            },
+            "updated_at": "2026-12-22T00:47:43Z",
+            "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7932122465",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/240976856?v=4",
+                "events_url": "https://api.github.com/users/k1yr5/events{/privacy}",
+                "followers_url": "https://api.github.com/users/k1yr5/followers",
+                "following_url": "https://api.github.com/users/k1yr5/following{/other_user}",
+                "gists_url": "https://api.github.com/users/k1yr5/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/k1yr5",
+                "id": 240976856,
+                "login": "k1yr5",
+                "node_id": "U_kgDODl0D2A",
+                "organizations_url": "https://api.github.com/users/k1yr5/orgs",
+                "received_events_url": "https://api.github.com/users/k1yr5/received_events",
+                "repos_url": "https://api.github.com/users/k1yr5/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/k1yr5/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/k1yr5/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/k1yr5",
+                "user_view_type": "public"
+            }
+        }
+    ],
+    "comments": 1,
+    "comments_url": "https://api.github.com/repos/neovim/neovim/issues/43399/comments",
+    "created_at": "2026-12-21T16:39:08Z",
+    "events_url": "https://api.github.com/repos/neovim/neovim/issues/43399/events",
+    "html_url": "https://github.com/neovim/neovim/issues/43399",
+    "id": 7161390078,
+    "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "blocking": 0,
+        "total_blocked_by": 0,
+        "total_blocking": 0
+    },
+    "issue_field_values": [
+        {
+            "data_type": "single_select",
+            "issue_field_id": 856327,
+            "issue_field_name": "Effort",
+            "node_id": "IFSSV_kgDOAYji8g",
+            "single_select_option": {
+                "color": "green",
+                "id": 1493134,
+                "name": "Low"
+            },
+            "value": 1493134
+        }
+    ],
+    "labels": [
+        {
+            "archived_at": null,
+            "archived_by": null,
+            "color": "d4c5f9",
+            "default": false,
+            "description": null,
+            "id": 109461219,
+            "name": "platform:windows",
+            "node_id": "MDU6TGFiZWwxMDk0NjEyMTk=",
+            "url": "https://api.github.com/repos/neovim/neovim/labels/platform:windows"
+        },
+        {
+            "archived_at": null,
+            "archived_by": null,
+            "color": "c5def5",
+            "default": false,
+            "description": "l10n",
+            "id": 110394806,
+            "name": "localization",
+            "node_id": "MDU6TGFiZWwxMTAzOTQ4MDY=",
+            "url": "https://api.github.com/repos/neovim/neovim/labels/localization"
+        },
+        {
+            "archived_at": null,
+            "archived_by": null,
+            "color": "c5def5",
+            "default": false,
+            "description": "(multibyte) unicode characters",
+            "id": 2882115256,
+            "name": "unicode  💩",
+            "node_id": "MDU6TGFiZWwyODgyMTE1MjU2",
+            "url": "https://api.github.com/repos/neovim/neovim/labels/unicode%20%20%F0%9F%92%A9"
+        }
+    ],
+    "labels_url": "https://api.github.com/repos/neovim/neovim/issues/43399/labels{/name}",
+    "locked": false,
+    "milestone": null,
+    "node_id": "I_kwDOAPphoM8AAAABqtoj_g",
+    "number": 43399,
+    "performed_via_github_app": null,
+    "pinned_comment": null,
+    "reactions": {
+        "+1": 0,
+        "-1": 0,
+        "confused": 0,
+        "eyes": 0,
+        "heart": 0,
+        "hooray": 0,
+        "laugh": 0,
+        "rocket": 0,
+        "total_count": 0,
+        "url": "https://api.github.com/repos/neovim/neovim/issues/43399/reactions"
+    },
+    "repository_url": "https://api.github.com/repos/neovim/neovim",
+    "state": "open",
+    "state_reason": null,
+    "status": {
+        "category": "backlog",
+        "id": 2,
+        "name": "Backlog"
+    },
+    "sub_issues_summary": {
+        "completed": 0,
+        "percent_completed": 0,
+        "total": 0
+    },
+    "timeline_url": "https://api.github.com/repos/neovim/neovim/issues/43399/timeline",
+    "title": "Locale does not support UTF-8. Unicode characters may not display correctly Error on Windows",
+    "type": {
+        "color": "red",
+        "created_at": "2024-01-25T10:10:19Z",
+        "description": "An unexpected problem or behavior",
+        "id": 597163,
+        "is_enabled": true,
+        "name": "Bug",
+        "node_id": "IT_kwDOAGK_Pc4ACRyr",
+        "updated_at": "2024-07-26T10:12:30Z"
+    },
+    "updated_at": "2026-12-22T00:47:43Z",
+    "url": "https://api.github.com/repos/neovim/neovim/issues/43399",
+    "user": {
+        "avatar_url": "https://avatars.githubusercontent.com/u/160393?v=4",
+        "events_url": "https://api.github.com/users/vds2212/events{/privacy}",
+        "followers_url": "https://api.github.com/users/vds2212/followers",
+        "following_url": "https://api.github.com/users/vds2212/following{/other_user}",
+        "gists_url": "https://api.github.com/users/vds2212/gists{/gist_id}",
+        "gravatar_id": "",
+        "html_url": "https://github.com/vds2212",
+        "id": 160393,
+        "login": "vds2212",
+        "node_id": "MDQ6VXNlcjE2MDM5Mw==",
+        "organizations_url": "https://api.github.com/users/vds2212/orgs",
+        "received_events_url": "https://api.github.com/users/vds2212/received_events",
+        "repos_url": "https://api.github.com/users/vds2212/repos",
+        "site_admin": false,
+        "starred_url": "https://api.github.com/users/vds2212/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/vds2212/subscriptions",
+        "type": "User",
+        "url": "https://api.github.com/users/vds2212",
+        "user_view_type": "public"
+    }
+}
