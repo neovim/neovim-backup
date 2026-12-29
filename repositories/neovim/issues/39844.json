@@ -66,7 +66,7 @@
             "performed_via_github_app": null,
             "pin": null,
             "reactions": {
-                "+1": 1,
+                "+1": 2,
                 "-1": 0,
                 "confused": 0,
                 "eyes": 0,
@@ -74,7 +74,7 @@
                 "hooray": 0,
                 "laugh": 0,
                 "rocket": 0,
-                "total_count": 1,
+                "total_count": 2,
                 "url": "https://api.github.com/repos/neovim/neovim/issues/comments/4474235045/reactions"
             },
             "updated_at": "2026-05-18T04:09:55Z",
@@ -338,7 +338,7 @@
         },
         {
             "author_association": "NONE",
-            "body": "In [pathconv.nvim](https://github.com/matu3ba/pathconv.nvim) I have the following support status (besides some edge cases I'm currently not handling, lol):\n\nSupported\n\nPath Type                                             | Example(s)\n---                                                 | ---\nMSYS2 / Cygwin Paths                                  | /c/foo/bar, /cygdrive/c/foo/bar, /usr/bin\nWSL / Unix Paths                                      | /mnt/c/foo/bar, /home/user/foo, ///foo/bar\nWindows Basic UNC Paths (requires <server>/<share>)   | \\\\server\\share\\foo, //server/share/foo, \\\\wsl.localhost\\Ubuntu\\home, \\\\wsl$\\Ubuntu\\home, /mnt/wsl/server/share\nWindows & Unix Relative Paths (excluding unsupported) | foo\\bar, foo/bar, ./foo, .\\foo, ../foo, ..\\foo, ., ..\nWindows DOS / Drive Paths (via heuristics)            | C:\\foo\\bar, C:/foo/bar, C:\\, C:/\n\nUnsupported\n\nPath Type                                           | Example(s)\n---                                                 | ---\nWindows Drive-Relative Paths                        | C:foo, C:foo\\bar, C:..\\foo\nWindows Current-Drive-Relative (Rooted) Paths       | \\foo, \\foo\\bar, \\\nWindows Extended-Length Paths                       | \\\\?\\C:\\foo\\bar, \\\\?\\UNC\\server\\share\nWindows Volume GUID Paths                           | \\\\?\\Volume{26a21bda-a627-11d7-9931-806e6f6e6963}\\foo, \\\\.\\Volume{26a21bda-a627-11d7-9931-806e6f6e6963}\\\nWindows Win32 Local Device Paths                    | \\\\.\\PhysicalDrive0, \\\\.\\COM1, \\\\.\\pipe\\mypipe, \\\\.\\NUL\nWindows NT Object Manager / NTDLL Paths             | \\??\\C:\\foo\\bar, \\??\\UNC\\server\\share, \\Device\\HarddiskVolume1\\foo, \\DosDevices\\C:\\foo\nNTFS Alternate Data Streams (ADS)                   | C:\\foo\\file.txt:streamname, C:\\foo\\file.txt:Zone.Identifier:$DATA, file.txt:$DATA\nLegacy DOS Reserved Device Names                    | C:\\foo\\CON, NUL, NUL.txt, COM1, COM¹, LPT1.tar.gz\nDOS 8.3 Short Names & Trailing Normalization Quirks | C:\\PROGRA~1\\MICROS~1, C:\\foo\\bar. , C:\\foo\\bar...\nShell Namespace & Virtual Paths                     | shell:AppsFolder, shell:Downloads, ::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\nIncomplete / Non-UNC Double-Slash Paths             | //, //server, //server/\nUnexpanded Unix Shell Tilde Paths                   | ~/foo, ~, ~root/foo\nUnix CLI Hyphen Aliases                             | -\nmacOS Legacy Resource Fork Paths                    | file.txt/..namedfork/rsrc\nFile URI Schemes                                    | file:///C:/foo/bar, file:///home/user/foo, file://server/share/foo\nMalformed Paths & Illegal Characters                | foo\\0bar, C:\\foo\\bar*baz, C:\\foo\\bar?baz, `C:\\foo\\bar\n\nSupported paths plus `File URI Schemes` could make sense, but afaiu then one is forced to do reliable parsing of paths (to decide is normalization and commands etc on top are supported or not).\n\nHowever the rest should very likely be handled as opaque bytes to not lose functionality.\nI've not checked the neovim source code yet to see how it is currently being done, but I do suspect its native path handling all along besides some normalization of \"nice to normalize paths\".\n\nRoutines for conversion of msys/cygwin<->wsl<->backwards and forward slash dos paths would be helpful, but likely not maintainable.\nHaving \"Legacy DOS Reserved Device Names\" in Windows is already crazy.",
+            "body": "In [pathconv.nvim](https://github.com/matu3ba/pathconv.nvim) I have the following support status (besides some edge cases I'm currently not handling, lol):\n\nSupported\n\nPath Type                                             | Example(s)\n---                                                 | ---\nMSYS2 / Cygwin Paths                                  | /c/foo/bar, /cygdrive/c/foo/bar, /usr/bin\nWSL / Unix Paths                                      | /mnt/c/foo/bar, /home/user/foo, ///foo/bar\nWindows Basic UNC Paths (requires <server>/<share>)   | \\\\server\\share\\foo, //server/share/foo, \\\\wsl.localhost\\Ubuntu\\home, \\\\wsl$\\Ubuntu\\home, /mnt/wsl/server/share\nWindows & Unix Relative Paths (excluding unsupported) | foo\\bar, foo/bar, ./foo, .\\foo, ../foo, ..\\foo, ., ..\nWindows DOS / Drive Paths (via heuristics)            | C:\\foo\\bar, C:/foo/bar, C:\\, C:/\n\nUnsupported\n\n| Path Type                                           | Example(s)                                                                                                                                                |\n| ---                                                 | ---                                                                                                                                                       |\n| Windows Drive-Relative Paths                        | ok `C:foo`, `C:foo\\bar`, `C:..\\foo`; fail `1:\\foo`, `::\\foo`, `Ω:\\foo`                                                                                    |\n| Windows Current-Drive-Relative (Rooted) Paths       | ok `\\foo`, `\\foo\\bar`, `\\`                                                                                                                                |\n| Windows Extended-Length / Verbatim Paths            | ok `\\\\?\\C:\\foo\\bar`, `\\\\?\\UNC\\server\\share`; fail `//?/C:/foo/bar`                                                                                        |\n| Windows Volume GUID Paths                           | ok `\\\\?\\Volume{GUID}\\foo`, `\\\\.\\Volume{GUID}\\`                                                                                                            |\n| Windows Win32 Local Device Paths                    | ok `\\\\.\\PhysicalDrive0`, `\\\\.\\COM1`, `\\\\.\\pipe\\mypipe`, `\\\\.\\NUL`, `//./PhysicalDrive0`, `//./COM1`                                                       |\n| Windows NT Object Manager / NTDLL Paths             | ok `\\??\\C:\\foo\\bar`, `\\??\\UNC\\server\\share`, `\\Device\\HarddiskVolume1\\foo`, `\\DosDevices\\C:\\foo`, `\\\\?\\GLOBALROOT\\Device\\HarddiskVolume1\\foo`             |\n| Redirector-Prefixed & Specialized UNC Paths         | ok `\\\\;LanmanRedirector\\server\\share\\foo`, `\\\\;WebDavRedirector\\server\\share\\foo`, `\\\\fe80--1.ipv6-literal.net\\share\\foo`, `\\\\server@8080\\DavWWWRoot\\foo` |\n| NTFS Alternate Data Streams (ADS)                   | ok `C:\\foo\\file.txt:streamname`, `file.txt:$DATA`                                                                                                         |\n| Legacy DOS Reserved Device Names                    | ok `C:\\foo\\CON`, `NUL`, `NUL.txt`, `COM1`, `COM¹`, `LPT1.tar.gz`                                                                                          |\n| DOS 8.3 Short Names & Trailing Normalization Quirks | ok `C:\\PROGRA~1\\MICROS~1`, `C:\\foo\\bar. `, `C:\\foo\\bar...`, `C:\\foo. \\bar.txt`                                                                            |\n| Windows User-Session Shell Paths                    | ok `shell:Desktop`, `shell:Downloads`, `shell:Profile`                                                                                                    |\n| Incomplete / Non-UNC Double-Slash Paths             | ok `//`, `//server`, `//server/`                                                                                                                          |\n| Unexpanded Unix Shell Tilde Paths                   | ok `~/foo`, `~`, `~root/foo`                                                                                                                              |\n| Unix CLI Hyphen Aliases                             | ok `file.txt/..namedfork/rsrc`                                                                                                                            |\n| macOS Legacy Resource Fork Paths                    | ok `file.txt/..namedfork/rsrc`                                                                                                                            |\n| File URI Schemes                                    | ok `file:///C:/foo/bar`, `file:///home/user/foo`, `file://server/share/foo`                                                                               |\n| Malformed Paths & Illegal Characters                | fail `foo\\0bar`, `C:\\foo\\bar*baz`, `C:\\foo\\bar?baz`, `` `C:\\foo\\bar ``, `D:\\foo\\a\\uf022b`                                                                 |\n\nSupported paths plus `File URI Schemes` could make sense, but afaiu then one is forced to do reliable parsing of paths (to decide is normalization and commands etc on top are supported or not).\n\nHowever the rest should very likely be handled as opaque bytes to not lose functionality.\nI've not checked the neovim source code yet to see how it is currently being done, but I do suspect its native path handling all along besides some normalization of \"nice to normalize paths\".\n\nRoutines for conversion of msys/cygwin<->wsl<->backwards and forward slash dos paths would be helpful, but likely not maintainable.\nHaving \"Legacy DOS Reserved Device Names\" in Windows is already crazy.\n\nGlorious Windows path handling semantics\n| Reference Link  | Path Semantics |\n| ---            | --- |\n| [Understanding UNC paths, SMB, and WebDAV (n00py's Blog)](https://www.n00py.io/2019/06/understanding-unc-paths-smb-and-webdav/) | Windows WebClient parse of \\\\server@8080\\... and \\\\server@SSL@443\\..., why @port forces HTTP/WebDAV instead of SMB, and how DavWWWRoot maps to the WebDAV root directory. |\n| [How do I create a UNC to an IPv6 address? (Raymond Chen / The Old New Thing)](https://devblogs.microsoft.com/oldnewthing/20100915-00/?p=12863/) | UNC encoding rules .ipv6-literal.net (: → -, % → s for zone IDs) and why Windows resolves them internally without DNS queries. |\n| [WebClient abuse (WebDAV) (The Hacker Recipes)](https://www.thehacker.recipes/ad/movement/mitm-and-coerced-authentications/webclient) | UNC coercion syntax (\\\\SERVER@PORT\\path), SMB-to-WebDAV fallback behavior, and WebClient service triggers. |\n| [The Definitive Guide on Win32 to NT Path Conversion (Project Zero)](https://projectzero.google/2016/02/the-definitive-guide-on-win32-to-nt.html) | 7 RTL_PATH_TYPE classifications, non-ASCII drive letters (::\\, 1:\\), \\??\\ vs \\\\?\\ canonicalization skipping, GLOBALROOT, ;LanmanRedirector / ;WebDavRedirector UNC routing, superscript/legacy DOS devices (COM), trailing dot/space stripping. |\n| [An In-Depth Guide to Windows File Paths (Chris Denton / Omnipath)](https://chrisdenton.github.io/omnipath/Overview.html) | Win32 vs. NT Object Manager normalization, //?/ vs \\\\?\\, and root boundary definitions. |\n| [Windows paths... what a mess (Fekir's Blog)](https://fekir.info/post/windows-paths-what-a-mess/) | WSL (\\\\wsl.localhost\\, \\\\wsl$\\), Cygwin (/cygdrive/), Unicode PUA character remapping (\\uf022 / 0xEF80A2 for \"), and MAX_PATH/shell/CLI edge cases. |\n| [File path formats on Windows systems (Microsoft Learn .NET)](https://learn.microsoft.com/en-us/dotnet/standard/io/file-path-formats) | DOS device paths, Volume GUID paths (\\\\?\\Volume{GUID}\\), separator normalization (//./ to \\\\.\\), and file:/// URIs. |\n| [Naming Files, Paths, and Namespaces (Microsoft Learn)](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file) | NTFS Alternate Data Streams (:$DATA), 8.3 short name rules, reserved characters, and MAX_PATH vs. LongPathsEnabled. |\n",
             "created_at": "2026-12-18T01:28:20Z",
             "html_url": "https://github.com/neovim/neovim/issues/39844#issuecomment-7826888603",
             "id": 7826888603,
@@ -359,7 +359,7 @@
                 "total_count": 1,
                 "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7826888603/reactions"
             },
-            "updated_at": "2026-12-18T01:31:41Z",
+            "updated_at": "2026-12-28T21:45:46Z",
             "url": "https://api.github.com/repos/neovim/neovim/issues/comments/7826888603",
             "user": {
                 "avatar_url": "https://avatars.githubusercontent.com/u/13089667?v=4",
@@ -447,7 +447,7 @@
     "locked": false,
     "milestone": {
         "closed_at": null,
-        "closed_issues": 919,
+        "closed_issues": 920,
         "created_at": "2014-05-10T20:43:04Z",
         "creator": {
             "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
@@ -477,10 +477,10 @@
         "labels_url": "https://api.github.com/repos/neovim/neovim/milestones/6/labels",
         "node_id": "MDk6TWlsZXN0b25lNjU1MDM3",
         "number": 6,
-        "open_issues": 711,
+        "open_issues": 712,
         "state": "open",
         "title": "backlog",
-        "updated_at": "2026-12-21T16:32:22Z",
+        "updated_at": "2026-12-29T01:43:27Z",
         "url": "https://api.github.com/repos/neovim/neovim/milestones/6"
     },
     "node_id": "I_kwDOAPphoM8AAAABCipfWQ",
@@ -488,7 +488,7 @@
     "performed_via_github_app": null,
     "pinned_comment": null,
     "reactions": {
-        "+1": 1,
+        "+1": 2,
         "-1": 0,
         "confused": 0,
         "eyes": 0,
@@ -496,7 +496,7 @@
         "hooray": 0,
         "laugh": 0,
         "rocket": 0,
-        "total_count": 1,
+        "total_count": 2,
         "url": "https://api.github.com/repos/neovim/neovim/issues/39844/reactions"
     },
     "repository_url": "https://api.github.com/repos/neovim/neovim",
@@ -520,7 +520,7 @@
         "node_id": "IT_kwDOAGK_Pc4ACRyp",
         "updated_at": "2024-07-26T10:12:30Z"
     },
-    "updated_at": "2026-12-21T15:06:49Z",
+    "updated_at": "2026-12-28T21:45:46Z",
     "url": "https://api.github.com/repos/neovim/neovim/issues/39844",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/62671086?v=4",

@@ -1,0 +1,103 @@
+{
+    "active_lock_reason": null,
+    "assignee": null,
+    "assignees": [],
+    "author_association": "NONE",
+    "body": "### Problem\n\nIf a PTY job is stopped while a large write is still pending, Nvim busy-loops (99% CPU here) and `:qa!` never returns.\n\nAfter `jobstop()`, the child ignores the closed stream because the pending write keeps the PTY master open. It is killed by SIGTERM 2 seconds later. libuv then keeps retrying the write: `epoll_pwait()` returns `EPOLLHUP` and `write()` returns `EAGAIN` (443,000 times in 10s under strace). `pending_reqs` never reaches 0, so the stream is never closed and `proc_teardown()` waits forever.\n\n### Steps to reproduce\n\n```lua\n-- nvim --headless -u NONE -i NONE --noplugin -n -l repro.lua\nlocal job = vim.fn.jobstart({ '/bin/sh', '-c', 'printf \"ready\\\\n\"; exec cat' }, { term = true })\nassert(vim.wait(3000, function()\n  return vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'ready'\nend))\nfor _ = 1, 200 do\n  vim.fn.chansend(job, ('x'):rep(500) .. '\\n')\nend\nvim.fn.jobstop(job)\nvim.cmd('qa!')\n```\n\n100 or more lines hang; 60 or fewer exit normally.\n\n### Expected behavior\n\nPending writes are dropped once the process has exited, and Nvim exits.\n\n### Nvim version (nvim -v)\n\nmaster at 96b7b40ba, built from source (RelWithDebInfo, libuv 1.53.0)\n\n### Vim (not Nvim) behaves the same?\n\nnot tested\n\n### Operating system/version\n\nUbuntu 24.04.4, Linux 7.0.0-44\n\n### Terminal name/version\n\nnot applicable (headless)\n\n### $TERM environment variable\n\nnot applicable (headless)\n\n### Installation\n\nbuild from repo\n\n---\n\nRelated: #42508 is a separate hang when deleting the buffer. Closing the stdin handle once the process has exited fixes this in a local prototype; I can open a PR.\n",
+    "closed_at": null,
+    "closed_by": null,
+    "comment_data": [],
+    "comments": 0,
+    "comments_url": "https://api.github.com/repos/neovim/neovim/issues/43526/comments",
+    "created_at": "2026-12-28T13:39:55Z",
+    "events_url": "https://api.github.com/repos/neovim/neovim/issues/43526/events",
+    "html_url": "https://github.com/neovim/neovim/issues/43526",
+    "id": 7333453375,
+    "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "blocking": 0,
+        "total_blocked_by": 0,
+        "total_blocking": 0
+    },
+    "issue_field_values": [],
+    "labels": [
+        {
+            "archived_at": null,
+            "archived_by": null,
+            "color": "c5def5",
+            "default": false,
+            "description": "built-in :terminal or :shell, PTY",
+            "id": 212696822,
+            "name": "terminal",
+            "node_id": "MDU6TGFiZWwyMTI2OTY4MjI=",
+            "url": "https://api.github.com/repos/neovim/neovim/labels/terminal"
+        }
+    ],
+    "labels_url": "https://api.github.com/repos/neovim/neovim/issues/43526/labels{/name}",
+    "locked": false,
+    "milestone": null,
+    "node_id": "I_kwDOAPphoM8AAAABtRuePw",
+    "number": 43526,
+    "performed_via_github_app": null,
+    "pinned_comment": null,
+    "reactions": {
+        "+1": 0,
+        "-1": 0,
+        "confused": 0,
+        "eyes": 0,
+        "heart": 0,
+        "hooray": 0,
+        "laugh": 0,
+        "rocket": 0,
+        "total_count": 0,
+        "url": "https://api.github.com/repos/neovim/neovim/issues/43526/reactions"
+    },
+    "repository_url": "https://api.github.com/repos/neovim/neovim",
+    "state": "open",
+    "state_reason": null,
+    "status": {
+        "category": "backlog",
+        "id": 2,
+        "name": "Backlog"
+    },
+    "sub_issues_summary": {
+        "completed": 0,
+        "percent_completed": 0,
+        "total": 0
+    },
+    "timeline_url": "https://api.github.com/repos/neovim/neovim/issues/43526/timeline",
+    "title": "Stopping a :terminal job with pending writes spins at 100% CPU, then hangs on exit",
+    "type": {
+        "color": "red",
+        "created_at": "2024-01-25T10:10:19Z",
+        "description": "An unexpected problem or behavior",
+        "id": 597163,
+        "is_enabled": true,
+        "name": "Bug",
+        "node_id": "IT_kwDOAGK_Pc4ACRyr",
+        "updated_at": "2024-07-26T10:12:30Z"
+    },
+    "updated_at": "2026-12-28T13:41:02Z",
+    "url": "https://api.github.com/repos/neovim/neovim/issues/43526",
+    "user": {
+        "avatar_url": "https://avatars.githubusercontent.com/u/181194227?v=4",
+        "events_url": "https://api.github.com/users/Aaradhya-07/events{/privacy}",
+        "followers_url": "https://api.github.com/users/Aaradhya-07/followers",
+        "following_url": "https://api.github.com/users/Aaradhya-07/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Aaradhya-07/gists{/gist_id}",
+        "gravatar_id": "",
+        "html_url": "https://github.com/Aaradhya-07",
+        "id": 181194227,
+        "login": "Aaradhya-07",
+        "node_id": "U_kgDOCszN8w",
+        "organizations_url": "https://api.github.com/users/Aaradhya-07/orgs",
+        "received_events_url": "https://api.github.com/users/Aaradhya-07/received_events",
+        "repos_url": "https://api.github.com/users/Aaradhya-07/repos",
+        "site_admin": false,
+        "starred_url": "https://api.github.com/users/Aaradhya-07/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Aaradhya-07/subscriptions",
+        "type": "User",
+        "url": "https://api.github.com/users/Aaradhya-07",
+        "user_view_type": "public"
+    }
+}

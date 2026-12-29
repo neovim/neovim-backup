@@ -55,8 +55,8 @@
             "downloads_url": "https://api.github.com/repos/neovim/neovim/downloads",
             "events_url": "https://api.github.com/repos/neovim/neovim/events",
             "fork": false,
-            "forks": 7409,
-            "forks_count": 7409,
+            "forks": 7419,
+            "forks_count": 7419,
             "forks_url": "https://api.github.com/repos/neovim/neovim/forks",
             "full_name": "neovim/neovim",
             "git_commits_url": "https://api.github.com/repos/neovim/neovim/git/commits{/sha}",
@@ -95,8 +95,8 @@
             "name": "neovim",
             "node_id": "MDEwOlJlcG9zaXRvcnkxNjQwODk5Mg==",
             "notifications_url": "https://api.github.com/repos/neovim/neovim/notifications{?since,all,participating}",
-            "open_issues": 2016,
-            "open_issues_count": 2016,
+            "open_issues": 2049,
+            "open_issues_count": 2049,
             "owner": {
                 "avatar_url": "https://avatars.githubusercontent.com/u/6471485?v=4",
                 "events_url": "https://api.github.com/users/neovim/events{/privacy}",
@@ -121,11 +121,11 @@
             "private": false,
             "pull_request_creation_policy": "all",
             "pulls_url": "https://api.github.com/repos/neovim/neovim/pulls{/number}",
-            "pushed_at": "2026-12-22T05:27:25Z",
+            "pushed_at": "2026-12-29T05:35:26Z",
             "releases_url": "https://api.github.com/repos/neovim/neovim/releases{/id}",
-            "size": 412010,
+            "size": 413312,
             "ssh_url": "git@github.com:neovim/neovim.git",
-            "stargazers_count": 104520,
+            "stargazers_count": 104641,
             "stargazers_url": "https://api.github.com/repos/neovim/neovim/stargazers",
             "statuses_url": "https://api.github.com/repos/neovim/neovim/statuses/{sha}",
             "subscribers_url": "https://api.github.com/repos/neovim/neovim/subscribers",
@@ -143,11 +143,11 @@
                 "vim"
             ],
             "trees_url": "https://api.github.com/repos/neovim/neovim/git/trees{/sha}",
-            "updated_at": "2026-12-22T07:25:16Z",
+            "updated_at": "2026-12-29T07:59:02Z",
             "url": "https://api.github.com/repos/neovim/neovim",
             "visibility": "public",
-            "watchers": 104520,
-            "watchers_count": 104520,
+            "watchers": 104641,
+            "watchers_count": 104641,
             "web_commit_signoff_required": false
         },
         "sha": "45a6de49c079f960f5fffda32700ce98f5e1f690",
@@ -175,7 +175,80 @@
     },
     "body": "Fix #43380\n\nProblem:\n`vim.func._memoize` stores the packed result in its cache and then reads it back with a second lookup. With the default weak (`'kv'`) cache, the packed table is reachable only through that weak entry in between, so a GC atomic phase in that window clears it and `unpack_len()` fails with `vim/F:80: attempt to index local 't' (a nil value)`. Under LuaJIT this happens at a trace exit: side traces start at the bytecode right after the store, and when their head GC check completes propagation, the atomic phase runs there. Treesitter's `has_parser()` hits this in practice. The full analysis is in #43380.\n\nSolution:\nKeep the value in a local until it is unpacked. This closes the window on both the miss and the hit path, and saves a table lookup.\n\nThe new test reproduces the failure deterministically on the unpatched code (every call misses, and an allocation after each call gives the side trace its GC check). It fails within a fraction of a second without the fix and passes in about 0.45 s with it.\n",
     "closed_at": "2026-12-20T17:42:33Z",
-    "comment_data": [],
+    "comment_data": [
+        {
+            "_links": {
+                "html": {
+                    "href": "https://github.com/neovim/neovim/pull/43381#discussion_r5075988952"
+                },
+                "pull_request": {
+                    "href": "https://api.github.com/repos/neovim/neovim/pulls/43381"
+                },
+                "self": {
+                    "href": "https://api.github.com/repos/neovim/neovim/pulls/comments/5075988952"
+                }
+            },
+            "author_association": "MEMBER",
+            "body": "this test depends on luajit internals, and takes 0.5 seconds to run",
+            "commit_id": "4cd5aaf231f8686eb066de951ff1067e058dd156",
+            "copilot_code_review_severity": null,
+            "copilot_code_review_sources": [],
+            "created_at": "2026-12-28T16:06:42Z",
+            "diff_hunk": "@@ -140,4 +140,23 @@ describe('vim.func._memoize', function()\n \n     eq(2, exec_lua([[return _G.count]]))\n   end)\n+\n+  it('never returns nil when the weak cache entry is collected', function()\n+    -- Every call misses, and the allocation after it makes LuaJIT start a side trace with a GC\n+    -- check right after the cache store. Without the fix this fails within a few thousand calls.\n+    eq(\n+      true,\n+      exec_lua(function()\n+        local memo = vim.func._memoize(1, function(k)\n+          return k\n+        end)\n+        local ring = {}\n+        for i = 1, 2e6 do\n+          assert(memo(i) == i)\n+          ring[i % 256] = { i }\n+        end",
+            "html_url": "https://github.com/neovim/neovim/pull/43381#discussion_r5075988952",
+            "id": 5075988952,
+            "is_copilot_code_review": false,
+            "line": 157,
+            "node_id": "PRRC_kwDOAPphoM8AAAABLo1x2A",
+            "original_commit_id": "4cd5aaf231f8686eb066de951ff1067e058dd156",
+            "original_line": 157,
+            "original_position": 18,
+            "original_start_line": 149,
+            "path": "test/functional/lua/func_memoize_spec.lua",
+            "position": 18,
+            "pull_request_review_id": 6533006196,
+            "pull_request_url": "https://api.github.com/repos/neovim/neovim/pulls/43381",
+            "reactions": {
+                "+1": 0,
+                "-1": 0,
+                "confused": 0,
+                "eyes": 0,
+                "heart": 0,
+                "hooray": 0,
+                "laugh": 0,
+                "rocket": 0,
+                "total_count": 0,
+                "url": "https://api.github.com/repos/neovim/neovim/pulls/comments/5075988952/reactions"
+            },
+            "side": "RIGHT",
+            "start_line": 149,
+            "start_side": "RIGHT",
+            "subject_type": "line",
+            "updated_at": "2026-12-28T16:06:42Z",
+            "url": "https://api.github.com/repos/neovim/neovim/pulls/comments/5075988952",
+            "user": {
+                "avatar_url": "https://avatars.githubusercontent.com/u/1359421?v=4",
+                "events_url": "https://api.github.com/users/justinmk/events{/privacy}",
+                "followers_url": "https://api.github.com/users/justinmk/followers",
+                "following_url": "https://api.github.com/users/justinmk/following{/other_user}",
+                "gists_url": "https://api.github.com/users/justinmk/gists{/gist_id}",
+                "gravatar_id": "",
+                "html_url": "https://github.com/justinmk",
+                "id": 1359421,
+                "login": "justinmk",
+                "node_id": "MDQ6VXNlcjEzNTk0MjE=",
+                "organizations_url": "https://api.github.com/users/justinmk/orgs",
+                "received_events_url": "https://api.github.com/users/justinmk/received_events",
+                "repos_url": "https://api.github.com/users/justinmk/repos",
+                "site_admin": false,
+                "starred_url": "https://api.github.com/users/justinmk/starred{/owner}{/repo}",
+                "subscriptions_url": "https://api.github.com/users/justinmk/subscriptions",
+                "type": "User",
+                "url": "https://api.github.com/users/justinmk",
+                "user_view_type": "public"
+            }
+        }
+    ],
     "comment_regular_data": [
         {
             "author_association": "MEMBER",
@@ -440,7 +513,7 @@
     "state": "closed",
     "statuses_url": "https://api.github.com/repos/neovim/neovim/statuses/4cd5aaf231f8686eb066de951ff1067e058dd156",
     "title": "fix(lua): _memoize may return nil after weak entry is collected",
-    "updated_at": "2026-12-20T23:45:23Z",
+    "updated_at": "2026-12-28T16:06:42Z",
     "url": "https://api.github.com/repos/neovim/neovim/pulls/43381",
     "user": {
         "avatar_url": "https://avatars.githubusercontent.com/u/2580506?v=4",
